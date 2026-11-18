@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JMGO N3 Control</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px;
+    background: #0b1120;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #1e293b;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: #111827; border: 2px solid #38bdf8;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; color: #facc15; font-size: 16px;
+  }
+  .title { font-size: 20px; font-weight: 700; color: #f8fafc; }
+  .subtitle { font-size: 12px; color: #94a3b8; }
+  .top-right { display: flex; align-items: center; gap: 12px; }
+  .toast { font-size: 13px; color: #4ade80; font-weight: 600; }
+  .url-pill {
+    background: #1e293b; border: 1px solid #334155;
+    padding: 6px 12px; border-radius: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; color: #38bdf8;
+  }
+  .grid4 {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
+  }
+  .metric-card {
+    flex: 1 1 210px;
+    background: #111827;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 13px 15px;
+  }
+  .metric-label { font-size: 11px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-val { font-size: 26px; font-weight: 700; color: #f8fafc; margin: 4px 0; }
+  .metric-sub { font-size: 12px; color: #94a3b8; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+  }
+  .badge-gtv { background: #1e3a8a; color: #93c5fd; }
+  .badge-ps { background: #065f46; color: #6ee7b7; }
+
+  .grid2 { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+  .panel {
+    flex: 1 1 430px;
+    background: #111827;
+    border: 1px solid #1e293b;
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .panel h2 {
+    margin: 0 0 10px 0; font-size: 16px; font-weight: 700; color: #f8fafc;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 9px 0; border-bottom: 1px solid #1e293b;
+  }
+  .row:last-child { border-bottom: none; }
+  .row-label { font-size: 14px; color: #cbd5e1; }
+  .hint { font-size: 12px; color: #64748b; margin-top: 2px; }
+
+  button {
+    background: #1e293b; color: #f8fafc;
+    border: 1px solid #334155; border-radius: 8px;
+    padding: 8px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+  }
+  button:hover { background: #334155; }
+
+  /* Unmistakable TV D-pad focus highlight */
+  button:focus, input:focus {
+    outline: none;
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.9);
+    background: #173554;
+  }
+
+  .num-pill {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #f8fafc;
+    min-width: 92px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    padding: 7px 12px;
+    font-size: 14px;
+  }
+  .select-pill {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #f8fafc;
+    min-width: 170px;
+    text-align: right;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .select-caret { color: #38bdf8; font-size: 11px; }
+
+  .toggle-pill {
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  .toggle-on { background: #0369a1; border-color: #38bdf8; color: #f0f9ff; }
+  .toggle-off { background: #1e293b; border-color: #475569; color: #94a3b8; }
+
+  .btn-primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+  .btn-primary:hover { background: #0369a1; }
+  .btn-danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; padding: 6px 10px; min-width: 36px; }
+  .btn-active { background: #0ea5e9; border-color: #38bdf8; color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid #1e293b; font-size: 13px; }
+  th { color: #94a3b8; font-weight: 600; }
+  tr.cp-matched { background: rgba(56, 189, 248, 0.13); }
+  .cp-bar-wrap { width: 100%; background: #0f172a; height: 10px; border-radius: 5px; overflow: hidden; }
+  .cp-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #facc15); }
+
+  .actions-bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid #1e293b;
+  }
+  .perm-alert {
+    background: #451a03; border: 1px solid #92400e; color: #fde68a;
+    padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 13px;
+    display: none;
+  }
+  .logbox {
+    background: #090d16; border: 1px solid #1e293b; border-radius: 8px;
+    padding: 10px 12px; max-height: 190px; overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; color: #94a3b8;
+  }
+  .logbox div { padding: 2px 0; border-bottom: 1px dashed #151e2e; }
+
+  /* TV Modals (Number Editor & Option Picker) */
+  .modal-backdrop {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(2, 6, 23, 0.84);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    padding: 16px;
+  }
+  .modal-card {
+    background: #111827;
+    border: 2px solid #38bdf8;
+    border-radius: 14px;
+    padding: 18px 20px;
+    width: 100%;
+    max-width: 430px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+  .modal-title { font-size: 16px; font-weight: 700; color: #f8fafc; margin-bottom: 4px; }
+  .modal-range { font-size: 12px; color: #94a3b8; margin-bottom: 14px; }
+  .stepper-row {
+    display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 14px;
+  }
+  .step-btn {
+    width: 54px; height: 50px; font-size: 24px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step-val-btn {
+    min-width: 146px; height: 50px;
+    font-size: 22px; font-weight: 800;
+    background: #0f172a; color: #38bdf8;
+    border: 1px solid #334155;
+    font-variant-numeric: tabular-nums;
+  }
+  .kbd-row {
+    display: flex; gap: 8px; align-items: center; justify-content: center; margin-bottom: 16px;
+  }
+  .kbd-input {
+    display: none;
+    width: 170px;
+    background: #090d16; color: #f8fafc;
+    border: 1px solid #38bdf8; border-radius: 8px;
+    padding: 9px 12px; font-size: 18px; text-align: center;
+  }
+  .opt-list {
+    display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+    max-height: 300px; overflow-y: auto; padding: 3px;
+  }
+  .opt-item {
+    width: 100%; text-align: left; padding: 10px 14px; font-size: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: #0f172a;
+  }
+  .opt-item-selected { border-color: #38bdf8; color: #38bdf8; }
+  .modal-actions {
+    display: flex; justify-content: flex-end; gap: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">N3</div>
+      <div>
+        <div class="title">JMGO N3 Control</div>
+        <div class="subtitle">Умная автояркость (GLS6152C) + игровой автопрофиль PlayStation (HDMI)</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="toast" id="saveToast"></span>
+      <div class="url-pill" id="lanUrl">http://127.0.0.1:8788</div>
+    </div>
+  </div>
+
+  <div class="perm-alert" id="permAlert"></div>
+
+  <!-- Live Telemetry -->
+  <div class="grid4">
+    <div class="metric-card">
+      <div class="metric-label">Внешний свет (чистый)</div>
+      <div class="metric-val" id="mEffLux">— lx</div>
+      <div class="metric-sub" id="mRawLux">Датчик: — lx (засветка экрана: — lx)</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Яркость лазера</div>
+      <div class="metric-val" id="mBrt">— / 10</div>
+      <div class="metric-sub" id="mBrtSub">База по свету: —</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Активный источник</div>
+      <div class="metric-val" id="mSource"><span class="badge badge-gtv">Google TV</span></div>
+      <div class="metric-sub" id="mSourceSub">Пакет: —</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Режим и задержка</div>
+      <div class="metric-val" style="font-size:18px; margin-top:8px;" id="mPic">—</div>
+      <div class="metric-sub" id="mLatency">Low Latency: —</div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <!-- Auto-Brightness Panel -->
+    <div class="panel">
+      <h2>
+        <span>1. Автояркость по чекпоинтам</span>
+        <button type="button" class="toggle-pill toggle-on" id="btnAutoEn" onclick="toggleAutoEn()">● Вкл.</button>
+      </h2>
+
+      <p class="hint" style="margin-top:0;">
+        Стрелки пульта свободно перемещают фокус без вызова клавиатуры. Нажмите OK на любом значении, чтобы изменить его.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>От освещённости (lx)</th>
+            <th>Яркость (1–10)</th>
+            <th style="width:26%;">Шкала</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="cpBody"></tbody>
+      </table>
+
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <button type="button" id="btnAddCp" onclick="addCheckpoint()">+ Добавить точку</button>
+        <button type="button" id="btnResetCp" onclick="resetDefaultCheckpoints()">Сбросить кривую</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Переход между чекпоинтами</div>
+          <div class="hint">По ступеням — чёткие пороги; Плавно — интерполяция</div>
+        </div>
+        <button type="button" class="select-pill" id="btnInterp" onclick="openSelectModal('interp')">
+          <span id="lblInterp">По ступеням</span><span class="select-caret">▼</span>
+        </button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Гистерезис порогов (lx)</div>
+          <div class="hint">Защита от дребезга яркости на границе порога</div>
+        </div>
+        <button type="button" class="num-pill" id="btnHyst"
+                onclick="editScalar('hyst', 'Гистерезис порогов (lx)', 0, 30, 0.5, 'lx')">0.5 lx</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Окно сглаживания (сек)</div>
+          <div class="hint">Медианный фильтр против вспышек в фильмах</div>
+        </div>
+        <button type="button" class="num-pill" id="btnSmooth"
+                onclick="editScalar('smooth', 'Окно сглаживания (сек)', 2, 60, 2, 'с')">10 с</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Поправка самозасветки на 10/10 (lx)</div>
+          <div class="hint">Сколько люкс добавляет отражение самого экрана в датчик</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="button" class="num-pill" id="btnRefl"
+                  onclick="editScalar('refl', 'Поправка самозасветки на 10/10 (lx)', 0, 50, 0.1, 'lx')">1.5 lx</button>
+          <button type="button" id="btnCalib" onclick="startCalibration()">Калибровать (8с)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PlayStation Profile Panel -->
+    <div class="panel">
+      <h2>
+        <span>2. Профиль PlayStation (HDMI)</span>
+        <button type="button" class="toggle-pill toggle-on" id="btnPsEn" onclick="togglePsEn()">● Вкл.</button>
+      </h2>
+
+      <p class="hint" style="margin-top:0;">
+        При переключении на PlayStation автоматически поднимает яркость, ставит игровой пресет картинки и Low Latency, а при возврате в Google TV откатывает всё назад.
+      </p>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Прибавка яркости для PS</div>
+          <div class="hint">Прибавляется к автояркости (потолок 10/10 — без шумного Boost)</div>
+        </div>
+        <button type="button" class="select-pill" id="btnPsOffset" onclick="openSelectModal('psOffset')">
+          <span id="lblPsOffset">+2 ступени</span><span class="select-caret">▼</span>
+        </button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Режим изображения на PS</div>
+          <div class="hint">Автоматически выбирает нужный ID для SDR и HDR10 сигнала</div>
+        </div>
+        <button type="button" class="select-pill" id="btnPsPreset" onclick="openSelectModal('psPreset')">
+          <span id="lblPsPreset">Динамический (Dynamic)</span><span class="select-caret">▼</span>
+        </button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Режим низкой задержки (Low Latency)</div>
+          <div class="hint">«Низкая задержка» (~14 мс) сохраняет коррекцию трапеции</div>
+        </div>
+        <button type="button" class="select-pill" id="btnPsLl" onclick="openSelectModal('psLl')">
+          <span id="lblPsLl">Низкая задержка (Low Latency)</span><span class="select-caret">▼</span>
+        </button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Триггер HDMI-входа</div>
+          <div class="hint">На каком входе включать профиль PlayStation</div>
+        </div>
+        <button type="button" class="select-pill" id="btnPsFilter" onclick="openSelectModal('psFilter')">
+          <span id="lblPsFilter">Любой HDMI (HDMI 1 / HDMI 2)</span><span class="select-caret">▼</span>
+        </button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Сохранённый профиль отката Google TV</div>
+          <div class="hint" id="rbInfo">Режим: — · Задержка: —</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Проверка переключения вручную</div>
+          <div class="hint">Можно протестировать профиль PS5 и откат прямо сейчас</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="simAuto" onclick="setSim('auto')">Авто</button>
+          <button type="button" id="simPs5" onclick="setSim('ps5')">Тест PS5</button>
+          <button type="button" id="simGtv" onclick="setSim('gtv')">Тест GTV</button>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <button type="button" class="btn-primary" onclick="saveAllConfig()">Сохранить настройки</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Log -->
+  <div class="panel" style="margin-bottom:20px;">
+    <h2><span>Журнал событий (реальное время)</span></h2>
+    <div class="logbox" id="logBox">Загрузка…</div>
+  </div>
+</div>
+
+<!-- TV-Friendly Number Editor Modal (no auto-keyboard on focus!) -->
+<div class="modal-backdrop" id="numModal" onclick="onBackdropClick(event, 'numModal')">
+  <div class="modal-card">
+    <div class="modal-title" id="nmTitle">Изменить значение</div>
+    <div class="modal-range" id="nmRange">Стрелки ◀ / ▶ меняют шаг, OK подтверждает</div>
+    <div class="stepper-row">
+      <button type="button" class="step-btn" id="nmMinus" onclick="stepModal(-1)">−</button>
+      <button type="button" class="step-val-btn" id="nmCenterVal" onclick="commitNumModal()">0</button>
+      <button type="button" class="step-btn" id="nmPlus" onclick="stepModal(1)">+</button>
+    </div>
+    <div class="kbd-row">
+      <button type="button" id="nmShowKbdBtn" onclick="openModalKeyboard()">⌨ Ввести цифрами</button>
+      <input type="text" inputmode="decimal" class="kbd-input" id="nmTextInput" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeAnyModal()">Отмена</button>
+      <button type="button" class="btn-primary" id="nmApplyBtn" onclick="commitNumModal()">Готово</button>
+    </div>
+  </div>
+</div>
+
+<!-- TV-Friendly Select Option Modal (Up/Down never hijacked on main page!) -->
+<div class="modal-backdrop" id="selModal" onclick="onBackdropClick(event, 'selModal')">
+  <div class="modal-card">
+    <div class="modal-title" id="smTitle">Выберите вариант</div>
+    <div class="modal-range">Выберите пультом ▲ / ▼ и нажмите OK</div>
+    <div class="opt-list" id="smList"></div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeAnyModal()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SELECT_DEFS = {
+  interp: {
+    title: 'Переход между чекпоинтами',
+    btnId: 'btnInterp', lblId: 'lblInterp',
+    options: [
+      { value: 'step', label: 'По ступеням' },
+      { value: 'linear', label: 'Плавно (линейно)' }
+    ]
+  },
+  psOffset: {
+    title: 'Прибавка яркости для PS',
+    btnId: 'btnPsOffset', lblId: 'lblPsOffset',
+    options: [
+      { value: '0', label: '0 (без прибавки)' },
+      { value: '1', label: '+1 ступень' },
+      { value: '2', label: '+2 ступени' },
+      { value: '3', label: '+3 ступени' },
+      { value: '4', label: '+4 ступени' },
+      { value: '-1', label: '−1 ступень' }
+    ]
+  },
+  psPreset: {
+    title: 'Режим изображения на PS',
+    btnId: 'btnPsPreset', lblId: 'lblPsPreset',
+    options: [
+      { value: 'dynamic', label: 'Динамический (Dynamic)' },
+      { value: 'vivid', label: 'Яркий (Vivid)' },
+      { value: 'standard', label: 'Стандартный (Standard)' },
+      { value: 'movie', label: 'Кино (Movie)' },
+      { value: 'soft', label: 'Мягкий (Soft)' },
+      { value: 'office', label: 'Офис / Спорт' },
+      { value: 'keep', label: 'Не менять' }
+    ]
+  },
+  psLl: {
+    title: 'Режим низкой задержки (Low Latency)',
+    btnId: 'btnPsLl', lblId: 'lblPsLl',
+    options: [
+      { value: '1', label: 'Низкая задержка (Low Latency)' },
+      { value: '2', label: 'Сверхнизкая (отключает трапецию)' },
+      { value: '0', label: 'Выкл.' },
+      { value: '-1', label: 'Не менять' }
+    ]
+  },
+  psFilter: {
+    title: 'Триггер HDMI-входа',
+    btnId: 'btnPsFilter', lblId: 'lblPsFilter',
+    options: [
+      { value: 'any_hdmi', label: 'Любой HDMI (HDMI 1 / HDMI 2)' },
+      { value: 'hdmi2_only', label: 'Только HDMI 2 (PS5)' }
+    ]
+  }
+};
+
+let editorLoaded = false;
+let autoEn = true;
+let psEn = true;
+let scalarValues = { hyst: 0.5, smooth: 10, refl: 1.5 };
+let selectValues = {
+  interp: 'step',
+  psOffset: '2',
+  psPreset: 'dynamic',
+  psLl: '1',
+  psFilter: 'any_hdmi'
+};
+let checkpoints = [];
+let latestEffLux = null;
+
+// Active modal context
+let numModalCtx = null;
+let selModalCtx = null;
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function setAndroidModalOpen(open) {
+  try {
+    if (window.TvBridge && typeof window.TvBridge.setModalOpen === 'function') {
+      window.TvBridge.setModalOpen(!!open);
+    }
+  } catch (e) {}
+}
+
+function syncToggleBtn(id, on) {
+  const b = document.getElementById(id);
+  b.className = 'toggle-pill ' + (on ? 'toggle-on' : 'toggle-off');
+  b.textContent = on ? '● Вкл.' : '○ Выкл.';
+}
+
+function toggleAutoEn() {
+  autoEn = !autoEn;
+  syncToggleBtn('btnAutoEn', autoEn);
+  saveAllConfig();
+}
+
+function togglePsEn() {
+  psEn = !psEn;
+  syncToggleBtn('btnPsEn', psEn);
+  saveAllConfig();
+}
+
+function syncScalarButtons() {
+  document.getElementById('btnHyst').textContent = scalarValues.hyst + ' lx';
+  document.getElementById('btnSmooth').textContent = Math.round(scalarValues.smooth) + ' с';
+  document.getElementById('btnRefl').textContent = scalarValues.refl + ' lx';
+}
+
+function syncSelectButtons() {
+  Object.keys(SELECT_DEFS).forEach(key => {
+    const def = SELECT_DEFS[key];
+    const cur = String(selectValues[key]);
+    const found = def.options.find(o => o.value === cur) || def.options[0];
+    document.getElementById(def.lblId).textContent = found.label;
+  });
+}
+
+function renderCheckpoints() {
+  const tbody = document.getElementById('cpBody');
+  checkpoints.sort((a, b) => a.lux - b.lux);
+  let activeIdx = -1;
+  if (latestEffLux != null && latestEffLux >= 0) {
+    for (let i = 0; i < checkpoints.length; i++) {
+      if (latestEffLux >= checkpoints[i].lux) activeIdx = i;
+    }
+  }
+  tbody.innerHTML = checkpoints.map((cp, i) => `
+    <tr class="${i === activeIdx ? 'cp-matched' : ''}">
+      <td>
+        <button type="button" class="num-pill" id="cpLux_${i}"
+                onclick="editCp(${i}, 'lux')">${cp.lux} lx</button>
+      </td>
+      <td>
+        <button type="button" class="num-pill" id="cpLvl_${i}"
+                onclick="editCp(${i}, 'level')">${cp.level} / 10</button>
+      </td>
+      <td><div class="cp-bar-wrap"><div class="cp-bar" style="width:${cp.level * 10}%"></div></div></td>
+      <td>${checkpoints.length > 1 ? `<button type="button" class="btn-danger" onclick="removeCp(${i})">✕</button>` : ''}</td>
+    </tr>
+  `).join('');
+}
+
+function openNumModal(opts) {
+  selModalCtx = null;
+  document.getElementById('selModal').style.display = 'none';
+  numModalCtx = {
+    value: opts.value,
+    min: opts.min,
+    max: opts.max,
+    step: opts.step,
+    unit: opts.unit || '',
+    returnFocusId: opts.returnFocusId,
+    onCommit: opts.onCommit,
+    kbdOpen: false
+  };
+  document.getElementById('nmTitle').textContent = opts.title;
+  document.getElementById('nmRange').textContent =
+    `Диапазон: ${opts.min} … ${opts.max} ${opts.unit || ''} (шаг ${opts.step}) · ◀ / ▶ меняют шаг`;
+  document.getElementById('nmShowKbdBtn').style.display = 'inline-block';
+  const inp = document.getElementById('nmTextInput');
+  inp.style.display = 'none';
+  inp.value = String(opts.value);
+  updateNumModalDisplay();
+
+  document.getElementById('numModal').style.display = 'flex';
+  setAndroidModalOpen(true);
+  setTimeout(() => {
+    document.getElementById('nmCenterVal').focus();
+  }, 30);
+}
+
+function updateNumModalDisplay() {
+  if (!numModalCtx) return;
+  const u = numModalCtx.unit ? (' ' + numModalCtx.unit) : '';
+  document.getElementById('nmCenterVal').textContent = numModalCtx.value + u;
+  document.getElementById('nmTextInput').value = String(numModalCtx.value);
+}
+
+function clampModalVal(raw) {
+  if (!numModalCtx) return 0;
+  let v = Math.max(numModalCtx.min, Math.min(numModalCtx.max, raw));
+  if (numModalCtx.step >= 1) v = Math.round(v);
+  else v = Math.round(v * 10) / 10;
+  return v;
+}
+
+function stepModal(dir) {
+  if (!numModalCtx) return;
+  numModalCtx.value = clampModalVal(numModalCtx.value + dir * numModalCtx.step);
+  updateNumModalDisplay();
+}
+
+function openModalKeyboard() {
+  if (!numModalCtx) return;
+  numModalCtx.kbdOpen = true;
+  document.getElementById('nmShowKbdBtn').style.display = 'none';
+  const inp = document.getElementById('nmTextInput');
+  inp.style.display = 'inline-block';
+  inp.value = String(numModalCtx.value);
+  inp.focus();
+  try { inp.select(); } catch (e) {}
+}
+
+function commitNumModal() {
+  if (!numModalCtx) return;
+  if (numModalCtx.kbdOpen) {
+    const rawStr = document.getElementById('nmTextInput').value.trim().replace(',', '.');
+    const parsed = parseFloat(rawStr);
+    if (!isNaN(parsed)) {
+      numModalCtx.value = clampModalVal(parsed);
+    }
+  }
+  const cb = numModalCtx.onCommit;
+  const val = numModalCtx.value;
+  const focusId = numModalCtx.returnFocusId;
+  closeAnyModal(focusId);
+  if (cb) cb(val);
+}
+
+function openSelectModal(key) {
+  const def = SELECT_DEFS[key];
+  if (!def) return;
+  numModalCtx = null;
+  document.getElementById('numModal').style.display = 'none';
+  selModalCtx = { key, returnFocusId: def.btnId };
+  document.getElementById('smTitle').textContent = def.title;
+
+  const cur = String(selectValues[key]);
+  const listEl = document.getElementById('smList');
+  let selectedBtnId = 'smOpt_0';
+  listEl.innerHTML = def.options.map((opt, idx) => {
+    const isSel = opt.value === cur;
+    if (isSel) selectedBtnId = 'smOpt_' + idx;
+    return `<button type="button" id="smOpt_${idx}"
+              class="opt-item ${isSel ? 'opt-item-selected' : ''}"
+              onclick="chooseSelectOption('${key}', '${opt.value}')">
+              <span>${esc(opt.label)}</span>
+              <span>${isSel ? '✓' : ''}</span>
+            </button>`;
+  }).join('');
+
+  document.getElementById('selModal').style.display = 'flex';
+  setAndroidModalOpen(true);
+  setTimeout(() => {
+    const btn = document.getElementById(selectedBtnId);
+    if (btn) btn.focus();
+  }, 30);
+}
+
+function chooseSelectOption(key, val) {
+  selectValues[key] = val;
+  syncSelectButtons();
+  const focusId = SELECT_DEFS[key] ? SELECT_DEFS[key].btnId : null;
+  closeAnyModal(focusId);
+  saveAllConfig();
+}
+
+function closeAnyModal(overrideFocusId) {
+  const focusId = overrideFocusId
+    || (numModalCtx && numModalCtx.returnFocusId)
+    || (selModalCtx && selModalCtx.returnFocusId);
+  try { document.getElementById('nmTextInput').blur(); } catch (e) {}
+  document.getElementById('numModal').style.display = 'none';
+  document.getElementById('selModal').style.display = 'none';
+  numModalCtx = null;
+  selModalCtx = null;
+  setAndroidModalOpen(false);
+  if (focusId) {
+    setTimeout(() => {
+      const el = document.getElementById(focusId);
+      if (el) el.focus();
+    }, 40);
+  }
+}
+// Exposed for MainActivity KEYCODE_BACK handler
+window.closeNumModal = closeAnyModal;
+
+function onBackdropClick(e, id) {
+  if (e.target && e.target.id === id) {
+    closeAnyModal();
+  }
+}
+
+function editScalar(key, title, min, max, step, unit) {
+  const btnId = key === 'hyst' ? 'btnHyst' : (key === 'smooth' ? 'btnSmooth' : 'btnRefl');
+  openNumModal({
+    title,
+    value: scalarValues[key],
+    min, max, step, unit,
+    returnFocusId: btnId,
+    onCommit: (val) => {
+      scalarValues[key] = val;
+      syncScalarButtons();
+      saveAllConfig();
+    }
+  });
+}
+
+function editCp(idx, field) {
+  const isLux = field === 'lux';
+  const prevLux = checkpoints[idx].lux;
+  const prevLvl = checkpoints[idx].level;
+  const btnId = (isLux ? 'cpLux_' : 'cpLvl_') + idx;
+  openNumModal({
+    title: isLux ? `Чекпоинт #${idx + 1}: от освещённости (lx)` : `Чекпоинт #${idx + 1}: яркость (1–10)`,
+    value: isLux ? prevLux : prevLvl,
+    min: isLux ? 0 : 1,
+    max: isLux ? 5000 : 10,
+    step: isLux ? (prevLux >= 20 ? 5 : 0.5) : 1,
+    unit: isLux ? 'lx' : '/ 10',
+    returnFocusId: btnId,
+    onCommit: (val) => {
+      const targetObj = checkpoints[idx];
+      if (isLux) targetObj.lux = val;
+      else targetObj.level = Math.round(val);
+      checkpoints.sort((a, b) => a.lux - b.lux);
+      const newIdx = checkpoints.indexOf(targetObj);
+      renderCheckpoints();
+      saveAllConfig();
+      const finalBtnId = (isLux ? 'cpLux_' : 'cpLvl_') + (newIdx >= 0 ? newIdx : idx);
+      setTimeout(() => {
+        const el = document.getElementById(finalBtnId);
+        if (el) el.focus();
+      }, 60);
+    }
+  });
+}
+
+// Remote D-pad & keyboard handling inside modals
+document.addEventListener('keydown', (e) => {
+  if (!numModalCtx && !selModalCtx) return;
+
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeAnyModal();
+    return;
+  }
+
+  if (numModalCtx) {
+    const active = document.activeElement;
+    if (active && active.id === 'nmCenterVal') {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepModal(-1);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepModal(1);
+        return;
+      }
+    }
+    if (active && active.id === 'nmTextInput') {
+      // If user dismissed on-screen keyboard with Back, Up/Down cleanly leaves input instead of mutating value
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        active.blur();
+        document.getElementById('nmCenterVal').focus();
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        active.blur();
+        document.getElementById('nmApplyBtn').focus();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitNumModal();
+        return;
+      }
+    }
+  }
+}, true);
+
+// Smoothly scroll focused element into view when navigating with TV D-pad
+document.addEventListener('focusin', (e) => {
+  if (e.target && typeof e.target.scrollIntoView === 'function') {
+    try { e.target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (err) {}
+  }
+});
+
+function addCheckpoint() {
+  const last = checkpoints.length ? checkpoints[checkpoints.length - 1] : { lux: 0, level: 5 };
+  checkpoints.push({ lux: Math.round((last.lux + 15) * 10) / 10, level: Math.min(10, last.level + 1) });
+  renderCheckpoints();
+  saveAllConfig();
+  setTimeout(() => {
+    const el = document.getElementById('cpLux_' + (checkpoints.length - 1));
+    if (el) el.focus();
+  }, 50);
+}
+
+function removeCp(idx) {
+  if (checkpoints.length <= 1) return;
+  checkpoints.splice(idx, 1);
+  renderCheckpoints();
+  saveAllConfig();
+  setTimeout(() => {
+    const nextIdx = Math.min(idx, checkpoints.length - 1);
+    const el = document.getElementById('cpLux_' + nextIdx) || document.getElementById('btnAddCp');
+    if (el) el.focus();
+  }, 50);
+}
+
+function resetDefaultCheckpoints() {
+  checkpoints = [
+    { lux: 0, level: 2 },
+    { lux: 2, level: 4 },
+    { lux: 5, level: 5 },
+    { lux: 15, level: 7 },
+    { lux: 40, level: 9 },
+    { lux: 80, level: 10 }
+  ];
+  renderCheckpoints();
+  saveAllConfig();
+  setTimeout(() => {
+    const el = document.getElementById('btnResetCp');
+    if (el) el.focus();
+  }, 50);
+}
+
+function loadConfigIntoForm(cfg) {
+  if (!cfg) return;
+  autoEn = !!cfg.autoBrightnessEnabled;
+  psEn = !!cfg.psProfileEnabled;
+  syncToggleBtn('btnAutoEn', autoEn);
+  syncToggleBtn('btnPsEn', psEn);
+
+  scalarValues.hyst = cfg.hysteresisLux != null ? Number(cfg.hysteresisLux) : 0.5;
+  scalarValues.smooth = cfg.smoothingSeconds != null ? Number(cfg.smoothingSeconds) : 10;
+  scalarValues.refl = cfg.reflectionMaxLux != null ? Number(cfg.reflectionMaxLux) : 1.5;
+  syncScalarButtons();
+
+  selectValues.interp = cfg.interpolationMode || 'step';
+  selectValues.psOffset = String(cfg.psBrightnessOffset != null ? cfg.psBrightnessOffset : 2);
+  selectValues.psPreset = cfg.psPicturePreset || 'dynamic';
+  selectValues.psLl = String(cfg.psLowLatencyMode != null ? cfg.psLowLatencyMode : 1);
+  selectValues.psFilter = cfg.psSourceFilter || 'any_hdmi';
+  syncSelectButtons();
+
+  checkpoints = (cfg.checkpoints || []).map(c => ({ lux: Number(c.lux), level: Number(c.level) }));
+  renderCheckpoints();
+}
+
+async function saveAllConfig() {
+  const payload = {
+    autoBrightnessEnabled: autoEn,
+    interpolationMode: selectValues.interp,
+    hysteresisLux: scalarValues.hyst,
+    smoothingSeconds: Math.round(scalarValues.smooth),
+    reflectionMaxLux: scalarValues.refl,
+    checkpoints: checkpoints,
+    psProfileEnabled: psEn,
+    psBrightnessOffset: parseInt(selectValues.psOffset, 10) || 0,
+    psPicturePreset: selectValues.psPreset,
+    psLowLatencyMode: parseInt(selectValues.psLl, 10),
+    psSourceFilter: selectValues.psFilter
+  };
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const j = await r.json();
+    if (j.ok) {
+      showToast('Сохранено ✓');
+      pollStatus();
+    }
+  } catch (e) {
+    showToast('Ошибка сохранения');
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById('saveToast');
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent === msg) el.textContent = ''; }, 3000);
+}
+
+async function startCalibration() {
+  try {
+    await fetch('/api/calibrate', { method: 'POST', body: '{}' });
+    editorLoaded = false; // reload updated reflectionMaxLux once calibration finishes
+    pollStatus();
+  } catch (e) {}
+}
+
+async function setSim(mode) {
+  try {
+    await fetch('/api/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode })
+    });
+    pollStatus();
+  } catch (e) {}
+}
+
+function llName(v) {
+  if (v === 1) return 'Низкая задержка (Low Latency)';
+  if (v === 2) return 'Сверхнизкая (Ultra-low)';
+  if (v === 0) return 'Выкл.';
+  return '—';
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+
+    if (s.ip) {
+      document.getElementById('lanUrl').textContent = 'http://' + s.ip + ':8788';
+    }
+
+    if (!editorLoaded && s.config && !s.calibrating) {
+      loadConfigIntoForm(s.config);
+      editorLoaded = true;
+      if (window.TvBridge && (!document.activeElement || document.activeElement === document.body)) {
+        const firstBtn = document.getElementById('cpLux_0') || document.getElementById('btnAutoEn');
+        if (firstBtn) firstBtn.focus();
+      }
+    }
+
+    const btnCalib = document.getElementById('btnCalib');
+    if (s.calibrating) {
+      btnCalib.textContent = s.calibrationStep || 'Калибровка…';
+      btnCalib.disabled = true;
+    } else {
+      btnCalib.textContent = 'Калибровать (8с)';
+      btnCalib.disabled = false;
+    }
+
+    const prevMatched = latestEffLux;
+    latestEffLux = s.effectiveLux;
+    if (prevMatched !== latestEffLux && editorLoaded) {
+      const rows = document.querySelectorAll('#cpBody tr');
+      let activeIdx = -1;
+      if (latestEffLux != null && latestEffLux >= 0) {
+        for (let i = 0; i < checkpoints.length; i++) {
+          if (latestEffLux >= checkpoints[i].lux) activeIdx = i;
+        }
+      }
+      rows.forEach((tr, idx) => {
+        if (idx === activeIdx) tr.classList.add('cp-matched');
+        else tr.classList.remove('cp-matched');
+      });
+    }
+
+    document.getElementById('mEffLux').textContent =
+      s.effectiveLux != null ? (s.effectiveLux.toFixed(1) + ' lx') : '— lx';
+    document.getElementById('mRawLux').textContent =
+      'Сырой датчик: ' + (s.rawLux != null ? s.rawLux.toFixed(1) : '—') +
+      ' lx · Засветка: −' + (s.reflectedLux != null ? s.reflectedLux.toFixed(1) : '0.0') + ' lx';
+
+    const curBrt = s.currentBrightness != null ? s.currentBrightness : '—';
+    document.getElementById('mBrt').textContent = curBrt + ' / 10';
+    const offStr = s.psOffsetApplied ? ((s.psOffsetApplied > 0 ? ' +' : ' ') + s.psOffsetApplied + ' PS') : '';
+    document.getElementById('mBrtSub').textContent =
+      'Расчёт: ' + (s.baseBrightness || '—') + offStr + ' → ' + (s.targetBrightness || '—') +
+      '/10' + (s.laserRgb ? (' · ' + s.laserRgb) : '');
+
+    const isPs = s.source === 'ps5';
+    const simNote = s.simulateSource && s.simulateSource !== 'auto' ? ' [ТЕСТ]' : '';
+    document.getElementById('mSource').innerHTML = isPs
+      ? `<span class="badge badge-ps">PlayStation / HDMI${simNote}</span>`
+      : `<span class="badge badge-gtv">Google TV${simNote}</span>`;
+    document.getElementById('mSourceSub').textContent =
+      (s.foregroundPackage || '—') + (s.hdmiSignal ? (' · ' + s.hdmiSignal) : '');
+
+    document.getElementById('mPic').textContent = s.pictureModeLabelRu || '—';
+    document.getElementById('mLatency').textContent = 'Задержка: ' + llName(s.lowLatencyMode);
+
+    if (s.rollback) {
+      document.getElementById('rbInfo').textContent =
+        'Режим Google TV: ' + (s.rollback.gtvSdrLabelRu || '—') +
+        ' · Задержка: ' + llName(s.rollback.gtvLowLatency) +
+        (s.rollback.active ? ' · [Сейчас активен профиль PS]' : '');
+    }
+
+    ['auto', 'ps5', 'gtv'].forEach(m => {
+      const id = m === 'auto' ? 'simAuto' : (m === 'ps5' ? 'simPs5' : 'simGtv');
+      const btn = document.getElementById(id);
+      if ((s.simulateSource || 'auto') === m) btn.classList.add('btn-active');
+      else btn.classList.remove('btn-active');
+    });
+
+    if (s.permissions) {
+      const missing = [];
+      if (!s.permissions.writeSecureSettings) {
+        missing.push('adb shell pm grant com.jmgo.n3control android.permission.WRITE_SECURE_SETTINGS');
+      }
+      if (!s.permissions.usageStats) {
+        missing.push('adb shell appops set com.jmgo.n3control GET_USAGE_STATS allow');
+      }
+      const alertBox = document.getElementById('permAlert');
+      if (missing.length > 0) {
+        alertBox.style.display = 'block';
+        alertBox.innerHTML = '<b>Требуются разовые разрешения ADB:</b><br><code>' +
+          missing.map(esc).join('<br>') + '</code>';
+      } else {
+        alertBox.style.display = 'none';
+      }
+    }
+
+    if (Array.isArray(s.logs)) {
+      document.getElementById('logBox').innerHTML =
+        s.logs.map(l => `<div>${esc(l)}</div>`).join('') || 'Журнал пуст';
+    }
+  } catch (e) {}
+}
+
+pollStatus();
+setInterval(pollStatus, 1500);
+</script>
+</body>
+</html>
