@@ -20,18 +20,26 @@ public final class ConfigStore {
     public static final class Checkpoint {
         public final double lux;
         public final int level;
+        public final boolean manual;
 
         public Checkpoint(double lux, int level) {
+            this(lux, level, false);
+        }
+
+        public Checkpoint(double lux, int level, boolean manual) {
             this.lux = Math.max(0.0, Math.round(lux * 10.0) / 10.0);
             this.level = Math.max(1, Math.min(10, level));
+            this.manual = manual;
         }
     }
 
     public static final class Config {
+        public boolean lanAccessEnabled = true;
         public boolean autoBrightnessEnabled = true;
         public String interpolationMode = "step"; // "step" or "linear"
-        public double hysteresisLux = 1.0;
-        public int smoothingSeconds = 10;
+        public double hysteresisLux = 3.5;
+        public int smoothingSeconds = 12;
+        public int rampStepSeconds = 4; // 0 = instant, 1..15 = seconds per 1/10 brightness step
         public double reflectionMaxLux = 1.5;
         public List<Checkpoint> checkpoints = defaultCheckpoints();
 
@@ -58,13 +66,103 @@ public final class ConfigStore {
 
     public static List<Checkpoint> defaultCheckpoints() {
         List<Checkpoint> list = new ArrayList<>();
-        list.add(new Checkpoint(0.0, 2));
-        list.add(new Checkpoint(2.0, 4));
-        list.add(new Checkpoint(5.0, 5));
-        list.add(new Checkpoint(15.0, 7));
-        list.add(new Checkpoint(40.0, 9));
-        list.add(new Checkpoint(80.0, 10));
+        list.add(new Checkpoint(0.0, 2, false));
+        list.add(new Checkpoint(2.0, 4, false));
+        list.add(new Checkpoint(5.0, 5, false));
+        list.add(new Checkpoint(15.0, 7, false));
+        list.add(new Checkpoint(40.0, 9, false));
+        list.add(new Checkpoint(80.0, 10, false));
         return list;
+    }
+
+    private static double logLux(double lux) {
+        return Math.log(1.0 + Math.max(0.0, lux) / 6.0);
+    }
+
+    private static double refCurve(double lux) {
+        return 2.0 + 3.05 * logLux(lux);
+    }
+
+    /**
+     * Pins (roomLux -> desiredLevel) as a manual checkpoint and recalculates all automatic (manual == false)
+     * checkpoints smoothly in perceptual log-lux space without modifying any other manual checkpoints.
+     */
+    public synchronized Config recalculateCurveForRoomLight(double roomLux, int desiredLevel) {
+        Config cfg = loadConfig();
+        double anchorLux = Math.max(0.0, Math.round(roomLux * 10.0) / 10.0);
+        int anchorLevel = clampInt(desiredLevel, 1, 10);
+
+        List<Checkpoint> work = new ArrayList<>();
+        boolean mergedAnchor = false;
+        for (Checkpoint cp : cfg.checkpoints) {
+            if (!mergedAnchor && Math.abs(cp.lux - anchorLux) <= 2.2) {
+                work.add(new Checkpoint(anchorLux, anchorLevel, true));
+                mergedAnchor = true;
+            } else {
+                work.add(cp);
+            }
+        }
+        if (!mergedAnchor) {
+            work.add(new Checkpoint(anchorLux, anchorLevel, true));
+        }
+        Collections.sort(work, Comparator.comparingDouble(a -> a.lux));
+
+        List<Checkpoint> manuals = new ArrayList<>();
+        for (Checkpoint cp : work) {
+            if (cp.manual) manuals.add(cp);
+        }
+
+        List<Checkpoint> out = new ArrayList<>(work.size());
+        for (Checkpoint cp : work) {
+            if (cp.manual || manuals.isEmpty()) {
+                out.add(cp);
+                continue;
+            }
+            double l = cp.lux;
+            double ul = logLux(l);
+            double est;
+
+            Checkpoint firstM = manuals.get(0);
+            Checkpoint lastM = manuals.get(manuals.size() - 1);
+
+            if (l <= firstM.lux) {
+                double u1 = logLux(firstM.lux);
+                if (u1 <= 0.05) {
+                    est = firstM.level;
+                } else {
+                    double baseDrop = refCurve(firstM.lux) - refCurve(0.0);
+                    double darkTarget = Math.max(1.0, Math.min(firstM.level, firstM.level - baseDrop));
+                    est = darkTarget + (firstM.level - darkTarget) * (ul / u1);
+                }
+            } else if (l >= lastM.lux) {
+                double uk = logLux(lastM.lux);
+                double rise = 3.05 * (ul - uk);
+                est = Math.max(lastM.level, Math.min(10.0, lastM.level + rise));
+            } else {
+                Checkpoint left = firstM;
+                Checkpoint right = lastM;
+                for (int i = 0; i < manuals.size() - 1; i++) {
+                    Checkpoint a = manuals.get(i);
+                    Checkpoint b = manuals.get(i + 1);
+                    if (l >= a.lux && l <= b.lux) {
+                        left = a;
+                        right = b;
+                        break;
+                    }
+                }
+                double ua = logLux(left.lux);
+                double ub = logLux(right.lux);
+                double t = (ub - ua) > 1e-6 ? (ul - ua) / (ub - ua) : 0.0;
+                est = left.level + t * (right.level - left.level);
+            }
+            int newLevel = clampInt((int) Math.round(est), 1, 10);
+            out.add(new Checkpoint(cp.lux, newLevel, false));
+        }
+
+        Collections.sort(out, Comparator.comparingDouble(a -> a.lux));
+        cfg.checkpoints = out;
+        saveConfig(cfg);
+        return cfg;
     }
 
     public synchronized Config loadConfig() {
@@ -93,11 +191,13 @@ public final class ConfigStore {
 
     private static Config parseConfigJson(JSONObject j, Config base) {
         Config c = new Config();
+        c.lanAccessEnabled = j.optBoolean("lanAccessEnabled", base.lanAccessEnabled);
         c.autoBrightnessEnabled = j.optBoolean("autoBrightnessEnabled", base.autoBrightnessEnabled);
         String mode = j.optString("interpolationMode", base.interpolationMode);
         c.interpolationMode = "linear".equals(mode) ? "linear" : "step";
         c.hysteresisLux = clampDouble(j.optDouble("hysteresisLux", base.hysteresisLux), 0.0, 50.0);
         c.smoothingSeconds = clampInt(j.optInt("smoothingSeconds", base.smoothingSeconds), 2, 60);
+        c.rampStepSeconds = clampInt(j.optInt("rampStepSeconds", base.rampStepSeconds), 0, 20);
         c.reflectionMaxLux = clampDouble(j.optDouble("reflectionMaxLux", base.reflectionMaxLux), 0.0, 100.0);
 
         JSONArray arr = j.optJSONArray("checkpoints");
@@ -108,8 +208,9 @@ public final class ConfigStore {
                 if (item == null) continue;
                 double lx = item.optDouble("lux", -1);
                 int lv = item.optInt("level", -1);
+                boolean man = item.optBoolean("manual", false);
                 if (lx >= 0 && lv >= 1 && lv <= 10) {
-                    parsed.add(new Checkpoint(lx, lv));
+                    parsed.add(new Checkpoint(lx, lv, man));
                 }
             }
             if (!parsed.isEmpty()) {
@@ -134,16 +235,19 @@ public final class ConfigStore {
     public static JSONObject toJson(Config c) {
         JSONObject j = new JSONObject();
         try {
+            j.put("lanAccessEnabled", c.lanAccessEnabled);
             j.put("autoBrightnessEnabled", c.autoBrightnessEnabled);
             j.put("interpolationMode", c.interpolationMode);
             j.put("hysteresisLux", c.hysteresisLux);
             j.put("smoothingSeconds", c.smoothingSeconds);
+            j.put("rampStepSeconds", c.rampStepSeconds);
             j.put("reflectionMaxLux", c.reflectionMaxLux);
             JSONArray arr = new JSONArray();
             for (Checkpoint cp : c.checkpoints) {
                 JSONObject o = new JSONObject();
                 o.put("lux", cp.lux);
                 o.put("level", cp.level);
+                o.put("manual", cp.manual);
                 arr.put(o);
             }
             j.put("checkpoints", arr);

@@ -8,6 +8,7 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -18,13 +19,15 @@ import java.util.concurrent.Executors;
 
 /**
  * Lightweight embedded HTTP server on port 8788 serving the Web/TV dashboard and JSON API.
+ * Supports toggling remote LAN access on (0.0.0.0:8788) vs off (127.0.0.1:8788 loopback only).
  */
 public final class WebServer {
     public static final int PORT = 8788;
 
     private final Context ctx;
     private final ControlEngine engine;
-    private ServerSocket serverSocket;
+    private volatile ServerSocket serverSocket;
+    private volatile boolean boundLanMode = true;
     private ExecutorService pool;
     private volatile boolean running = false;
     private byte[] cachedIndexHtml;
@@ -55,12 +58,36 @@ public final class WebServer {
         }
     }
 
+    private void rebindAsyncIfNeeded(boolean wantLan) {
+        if (this.boundLanMode == wantLan && serverSocket != null && !serverSocket.isClosed()) {
+            return;
+        }
+        ExecutorService p = this.pool;
+        if (p != null && !p.isShutdown()) {
+            p.execute(() -> {
+                try { Thread.sleep(120L); } catch (InterruptedException ignored) {}
+                try {
+                    ServerSocket cur = this.serverSocket;
+                    if (cur != null && this.boundLanMode != wantLan) {
+                        cur.close();
+                    }
+                } catch (Throwable ignored) {}
+            });
+        }
+    }
+
     private void acceptLoop() {
         while (running) {
             try {
+                boolean allowLan = engine.getConfig().lanAccessEnabled;
                 ServerSocket ss = new ServerSocket();
                 ss.setReuseAddress(true);
-                ss.bind(new InetSocketAddress(PORT));
+                if (allowLan) {
+                    ss.bind(new InetSocketAddress(PORT));
+                } else {
+                    ss.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT));
+                }
+                this.boundLanMode = allowLan;
                 this.serverSocket = ss;
                 while (running && !ss.isClosed()) {
                     Socket client = ss.accept();
@@ -73,7 +100,7 @@ public final class WebServer {
                 }
             } catch (Throwable t) {
                 if (!running) break;
-                try { Thread.sleep(2000L); } catch (InterruptedException e) { break; }
+                try { Thread.sleep(300L); } catch (InterruptedException e) { break; }
             }
         }
     }
@@ -94,6 +121,14 @@ public final class WebServer {
 
     private void handleClient(Socket sock) {
         try {
+            InetAddress remoteAddr = sock.getInetAddress();
+            boolean isLoopback = (remoteAddr != null && remoteAddr.isLoopbackAddress());
+            if (!isLoopback && !engine.getConfig().lanAccessEnabled) {
+                sendResponse(sock.getOutputStream(), "403 Forbidden", "text/plain; charset=utf-8",
+                        "Remote LAN access is disabled on projector".getBytes(StandardCharsets.UTF_8));
+                return;
+            }
+
             sock.setSoTimeout(8000);
             BufferedInputStream in = new BufferedInputStream(sock.getInputStream());
             OutputStream out = sock.getOutputStream();
@@ -150,10 +185,27 @@ public final class WebServer {
                 resp.put("config", ConfigStore.toJson(updated));
                 sendResponse(out, "200 OK", "application/json; charset=utf-8",
                         resp.toString().getBytes(StandardCharsets.UTF_8));
+                rebindAsyncIfNeeded(updated.lanAccessEnabled);
+            } else if ("POST".equals(method) && "/api/recalculate-curve".equals(path)) {
+                JSONObject req = new JSONObject(bodyStr.isEmpty() ? "{}" : bodyStr);
+                int desiredLevel = req.optInt("desiredLevel", 6);
+                Double overrideLux = req.has("lux") ? req.optDouble("lux", -1.0) : null;
+                ConfigStore.Config updated = engine.recalculateCurveForCurrentLight(desiredLevel, overrideLux);
+                JSONObject resp = new JSONObject();
+                resp.put("ok", true);
+                resp.put("config", ConfigStore.toJson(updated));
+                sendResponse(out, "200 OK", "application/json; charset=utf-8",
+                        resp.toString().getBytes(StandardCharsets.UTF_8));
             } else if ("POST".equals(method) && "/api/calibrate".equals(path)) {
                 boolean started = engine.startReflectionCalibration();
                 JSONObject resp = new JSONObject();
                 resp.put("ok", started);
+                sendResponse(out, "200 OK", "application/json; charset=utf-8",
+                        resp.toString().getBytes(StandardCharsets.UTF_8));
+            } else if ("POST".equals(method) && "/api/calibrate-cancel".equals(path)) {
+                engine.cancelCalibration();
+                JSONObject resp = new JSONObject();
+                resp.put("ok", true);
                 sendResponse(out, "200 OK", "application/json; charset=utf-8",
                         resp.toString().getBytes(StandardCharsets.UTF_8));
             } else if ("POST".equals(method) && "/api/simulate".equals(path)) {

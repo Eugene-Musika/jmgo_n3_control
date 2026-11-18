@@ -1,6 +1,7 @@
 package com.jmgo.n3control;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.os.SystemClock;
 
 import org.json.JSONArray;
@@ -48,17 +49,23 @@ public final class ControlEngine {
     private volatile String simulateSource = "auto";
     private volatile boolean forceImmediateEval = true;
 
-    // Calibration state
+    // Calibration state (multi-shade & multi-color full-screen bounce calibration)
     private volatile boolean calibrating = false;
+    private volatile boolean calibCancelled = false;
     private volatile String calibrationStep = "";
+    private volatile int calibrationColorInt = Color.rgb(16, 16, 16);
+    private volatile String calibrationColorHex = "#101010";
 
     // Live telemetry
     private final ArrayDeque<Double> luxWindow = new ArrayDeque<>();
     private final ArrayDeque<String> eventLog = new ArrayDeque<>();
     private volatile JSONObject latestStatus = new JSONObject();
+    private volatile double latestEffectiveLux = -1.0;
 
     private Integer currentAutoBaseLevel = null;
     private long lastAutoChangeMs = 0L;
+    private long lastRampStepMs = 0L;
+    private Boolean lastPsActiveState = null;
     private boolean wasAsleep = false;
     private long awakeSinceMs = 0L;
     private long gtvReturnedAtMs = 0L;
@@ -92,10 +99,29 @@ public final class ControlEngine {
         notifyAll();
     }
 
+    public ConfigStore.Config getConfig() {
+        return config;
+    }
+
+    public boolean isCalibrating() {
+        return calibrating;
+    }
+
+    public String getCalibrationStep() {
+        return calibrationStep;
+    }
+
+    public int getCalibrationColorInt() {
+        return calibrationColorInt;
+    }
+
     public JSONObject getStatusJson() {
         JSONObject snap = latestStatus;
         try {
             JSONObject out = new JSONObject(snap.toString());
+            out.put("calibrating", calibrating);
+            out.put("calibrationStep", calibrationStep);
+            out.put("calibrationColor", calibrationColorHex);
             out.put("config", ConfigStore.toJson(config));
             synchronized (eventLog) {
                 JSONArray logs = new JSONArray();
@@ -109,9 +135,38 @@ public final class ControlEngine {
     }
 
     public synchronized ConfigStore.Config updateConfig(JSONObject json) {
+        boolean prevLan = config.lanAccessEnabled;
         config = store.updateFromJson(json);
         forceImmediateEval = true;
-        logEvent("Конфигурация обновлена");
+        lastRampStepMs = 0L;
+        if (prevLan != config.lanAccessEnabled) {
+            logEvent("Веб-доступ по локальной сети: " + (config.lanAccessEnabled ? "ВКЛ." : "ВЫКЛ. (только на проекторе)"));
+        } else {
+            logEvent("Конфигурация обновлена");
+        }
+        notifyAll();
+        return config;
+    }
+
+    public synchronized ConfigStore.Config recalculateCurveForCurrentLight(int desiredLevel, Double overrideLux) {
+        double luxToUse = (overrideLux != null && overrideLux >= 0) ? overrideLux : latestEffectiveLux;
+        if (luxToUse < 0) {
+            Float raw = bridge.readAmbientLux();
+            Integer brt = bridge.getBrightnessLevel();
+            if (raw != null && raw >= 0) {
+                double refl = JmgoBridge.estimateReflectedLux(brt != null ? brt : 5, config.reflectionMaxLux);
+                luxToUse = Math.max(0.0, raw - refl);
+            } else {
+                luxToUse = 0.0;
+            }
+        }
+        config = store.recalculateCurveForRoomLight(luxToUse, desiredLevel);
+        currentAutoBaseLevel = Math.max(1, Math.min(10, desiredLevel));
+        forceImmediateEval = true;
+        lastRampStepMs = 0L;
+        logEvent(String.format(Locale.ROOT,
+                "Кривая пересчитана под текущий свет %.1f lx → %d/10 (ручные точки сохранены)",
+                luxToUse, currentAutoBaseLevel));
         notifyAll();
         return config;
     }
@@ -131,64 +186,117 @@ public final class ControlEngine {
     public boolean startReflectionCalibration() {
         if (calibrating) return false;
         calibrating = true;
-        calibrationStep = "Подготовка (яркость 1/10)…";
+        calibCancelled = false;
+        setCalibStage("Шаг 1/5: Тёмный базовый экран (1/10)…", "#101010", Color.rgb(16, 16, 16));
+        CalibrationActivity.launch(ctx);
         Thread t = new Thread(this::runCalibration, "jmgo-als-calib");
         t.setDaemon(true);
         t.start();
         return true;
     }
 
+    public void cancelCalibration() {
+        if (calibrating) {
+            calibCancelled = true;
+        }
+    }
+
+    private void setCalibStage(String step, String hex, int colorInt) {
+        this.calibrationStep = step;
+        this.calibrationColorHex = hex;
+        this.calibrationColorInt = colorInt;
+    }
+
+    private boolean sleepCancelable(long durationMs) throws InterruptedException {
+        long end = SystemClock.elapsedRealtime() + durationMs;
+        while (SystemClock.elapsedRealtime() < end) {
+            if (calibCancelled) return false;
+            Thread.sleep(Math.min(200L, Math.max(20L, end - SystemClock.elapsedRealtime())));
+        }
+        return !calibCancelled;
+    }
+
+    private double sampleStageLux(int count) throws InterruptedException {
+        double sum = 0.0;
+        int valid = 0;
+        for (int i = 0; i < count; i++) {
+            if (calibCancelled) return -1.0;
+            Float v = bridge.readAmbientLux();
+            if (v != null && v >= 0) {
+                sum += v;
+                valid++;
+            }
+            if (i + 1 < count) Thread.sleep(220L);
+        }
+        return valid > 0 ? (sum / valid) : -1.0;
+    }
+
     private void runCalibration() {
-        logEvent("Старт автокалибровки засветки экрана (8 сек)…");
+        logEvent("Старт полноэкранной калибровки засветки (оттенки серого, RGB-цвета и 100% белый)…");
         Integer origLevel = bridge.getBrightnessLevel();
         try {
-            calibrationStep = "Замер на минимальной яркости 1/10…";
+            // Stage 1: Dark neutral screen at 1/10 -> baseline ambient room light
+            setCalibStage("Шаг 1/5: Тёмный фон (1/10)…", "#101010", Color.rgb(16, 16, 16));
             bridge.setBrightnessLevel(1);
-            Thread.sleep(4000L);
-            Float l1 = bridge.readAmbientLux();
-            Float l1b = bridge.readAmbientLux();
-            double lowLux = averageNonNull(l1, l1b);
+            if (!sleepCancelable(2900L)) throw new InterruptedException("Отменено пользователем");
+            double baseLux = sampleStageLux(3);
 
-            calibrationStep = "Замер на максимальной яркости 10/10…";
+            // Stage 2: 50% Mid-Gray at 10/10
+            setCalibStage("Шаг 2/5: Серый 50% (10/10)…", "#808080", Color.rgb(128, 128, 128));
             bridge.setBrightnessLevel(10);
-            Thread.sleep(4000L);
-            Float h1 = bridge.readAmbientLux();
-            Float h1b = bridge.readAmbientLux();
-            double highLux = averageNonNull(h1, h1b);
+            if (!sleepCancelable(2700L)) throw new InterruptedException("Отменено пользователем");
+            double grayLux = sampleStageLux(3);
+
+            // Stage 3: Warm Red-Amber color field at 10/10
+            setCalibStage("Шаг 3/5: Тёплый цвет (10/10)…", "#E05A2B", Color.rgb(224, 90, 43));
+            if (!sleepCancelable(2200L)) throw new InterruptedException("Отменено пользователем");
+            double warmLux = sampleStageLux(3);
+
+            // Stage 4: Cool Cyan-Green color field at 10/10
+            setCalibStage("Шаг 4/5: Холодный цвет (10/10)…", "#1496C8", Color.rgb(20, 150, 200));
+            if (!sleepCancelable(2200L)) throw new InterruptedException("Отменено пользователем");
+            double coolLux = sampleStageLux(3);
+
+            // Stage 5: 100% Pure White screen at 10/10 (peak self-reflection)
+            setCalibStage("Шаг 5/5: 100% Белый экран (10/10)…", "#FFFFFF", Color.rgb(255, 255, 255));
+            if (!sleepCancelable(2700L)) throw new InterruptedException("Отменено пользователем");
+            double whiteLux = sampleStageLux(3);
 
             if (origLevel != null) {
                 bridge.setBrightnessLevel(origLevel);
             }
-            if (lowLux >= 0 && highLux >= 0) {
-                double diff = Math.max(0.0, Math.round((highLux - lowLux) * 10.0) / 10.0);
+
+            if (baseLux >= 0 && grayLux >= 0 && warmLux >= 0 && coolLux >= 0 && whiteLux >= 0) {
+                double grayDiff = Math.max(0.0, grayLux - baseLux);
+                double colorDiff = Math.max(0.0, ((warmLux + coolLux) * 0.5) - baseLux);
+                double whiteDiff = Math.max(0.0, whiteLux - baseLux);
+                // Weighted realistic content reflection (35% mid-gray, 35% color scenes, 30% peak white)
+                double weighted = Math.max(0.0,
+                        Math.round((0.35 * grayDiff + 0.35 * colorDiff + 0.30 * whiteDiff) * 10.0) / 10.0);
+
                 synchronized (this) {
                     JSONObject patch = new JSONObject();
-                    patch.put("reflectionMaxLux", diff);
+                    patch.put("reflectionMaxLux", weighted);
                     config = store.updateFromJson(patch);
                     luxWindow.clear();
                     forceImmediateEval = true;
                     notifyAll();
                 }
                 logEvent(String.format(Locale.ROOT,
-                        "Калибровка завершена: 1/10=%.1f lx, 10/10=%.1f lx → засветка=%.1f lx",
-                        lowLux, highLux, diff));
+                        "Калибровка завершена: база=%.1f lx | серый=+%.1f, цвета=+%.1f, белый 100%%=+%.1f lx → поправка %.1f lx",
+                        baseLux, grayDiff, colorDiff, whiteDiff, weighted));
             } else {
                 logEvent("Ошибка калибровки: датчик света не ответил");
             }
         } catch (Throwable e) {
             if (origLevel != null) bridge.setBrightnessLevel(origLevel);
-            logEvent("Калибровка прервана: " + e.getMessage());
+            logEvent(calibCancelled ? "Калибровка отменена — яркость восстановлена" : ("Калибровка прервана: " + e.getMessage()));
         } finally {
             calibrationStep = "";
+            calibrationColorHex = "#101010";
             calibrating = false;
+            synchronized (this) { notifyAll(); }
         }
-    }
-
-    private static double averageNonNull(Float a, Float b) {
-        if (a != null && b != null) return (a + b) / 2.0;
-        if (a != null) return a;
-        if (b != null) return b;
-        return -1.0;
     }
 
     private void logEvent(String msg) {
@@ -278,20 +386,30 @@ public final class ControlEngine {
 
         double smoothedLux = instantEffectiveLux;
         if (instantEffectiveLux >= 0) {
-            int maxSamples = Math.max(1, cfg.smoothingSeconds / 2);
+            int maxSamples = Math.max(2, cfg.smoothingSeconds / 2);
             luxWindow.addLast(instantEffectiveLux);
             while (luxWindow.size() > maxSamples) luxWindow.removeFirst();
             List<Double> sorted = new ArrayList<>(luxWindow);
             Collections.sort(sorted);
-            int mid = sorted.size() / 2;
-            smoothedLux = (sorted.size() % 2 == 1)
-                    ? sorted.get(mid)
-                    : (sorted.get(mid - 1) + sorted.get(mid)) / 2.0;
+            int n = sorted.size();
+            if (n >= 5) {
+                // Spike-rejected trimmed mean: drops min & max flash outliers AND smooths 6.02 lx ADC steps
+                double sum = 0.0;
+                for (int i = 1; i < n - 1; i++) sum += sorted.get(i);
+                smoothedLux = sum / (n - 2);
+            } else {
+                double sum = 0.0;
+                for (double v : sorted) sum += v;
+                smoothedLux = sum / n;
+            }
             smoothedLux = Math.round(smoothedLux * 100.0) / 100.0;
+            latestEffectiveLux = smoothedLux;
         }
 
         boolean immediate = forceImmediateEval;
         forceImmediateEval = false;
+        boolean sourceJustSwitched = (lastPsActiveState != null && lastPsActiveState != psActiveNow);
+        lastPsActiveState = psActiveNow;
 
         // 3. Handle Google TV <-> PlayStation profile transitions before brightness write
         if (!inWakeGrace) {
@@ -324,20 +442,40 @@ public final class ControlEngine {
         int appliedOffset = (psActiveNow && cfg.psProfileEnabled) ? cfg.psBrightnessOffset : 0;
         int targetFinalLevel = Math.max(1, Math.min(10, baseLevel + appliedOffset));
 
-        // Write brightness if needed (do not fight Boost mode 15 or white screen 22 unless auto/PS profile wants 1..10)
+        // Write brightness smoothly (1/10 step at a time unless HDMI source is switching or rampStepSeconds == 0)
         boolean fixedSpecialMode = (brtMode != null && (brtMode == 15 || brtMode == 22));
         boolean shouldControlBrt = cfg.autoBrightnessEnabled || rollback.active || immediate;
+        boolean rampingNow = false;
         if (!inWakeGrace && shouldControlBrt && !fixedSpecialMode) {
-            if (hwBrt == null || hwBrt != targetFinalLevel) {
+            if (hwBrt == null) {
                 if (bridge.setBrightnessLevel(targetFinalLevel)) {
-                    logEvent(String.format(Locale.ROOT,
-                            "Яркость %s → %d/10 (база %d%s, свет %.1f lx)",
-                            hwBrt == null ? "?" : String.valueOf(hwBrt),
-                            targetFinalLevel,
-                            baseLevel,
-                            appliedOffset != 0 ? (appliedOffset > 0 ? " +" + appliedOffset + " PS" : " " + appliedOffset + " PS") : "",
-                            Math.max(0.0, smoothedLux)));
                     hwBrt = targetFinalLevel;
+                    lastRampStepMs = nowElapsed;
+                }
+            } else if (hwBrt != targetFinalLevel) {
+                if (sourceJustSwitched || cfg.rampStepSeconds <= 0) {
+                    if (bridge.setBrightnessLevel(targetFinalLevel)) {
+                        logEvent(String.format(Locale.ROOT,
+                                "Яркость %d → %d/10 (база %d%s, свет %.1f lx)",
+                                hwBrt, targetFinalLevel, baseLevel,
+                                appliedOffset != 0 ? (appliedOffset > 0 ? " +" + appliedOffset + " PS" : " " + appliedOffset + " PS") : "",
+                                Math.max(0.0, smoothedLux)));
+                        hwBrt = targetFinalLevel;
+                        lastRampStepMs = nowElapsed;
+                    }
+                } else {
+                    long stepIntervalMs = cfg.rampStepSeconds * 1000L;
+                    if ((nowElapsed - lastRampStepMs) >= stepIntervalMs) {
+                        int nextStep = hwBrt + (targetFinalLevel > hwBrt ? 1 : -1);
+                        if (bridge.setBrightnessLevel(nextStep)) {
+                            logEvent(String.format(Locale.ROOT,
+                                    "Плавный шаг яркости: %d → %d/10 (цель %d/10, свет %.1f lx)",
+                                    hwBrt, nextStep, targetFinalLevel, Math.max(0.0, smoothedLux)));
+                            hwBrt = nextStep;
+                            lastRampStepMs = nowElapsed;
+                        }
+                    }
+                    rampingNow = (hwBrt != targetFinalLevel);
                 }
             }
         }
@@ -346,6 +484,7 @@ public final class ControlEngine {
         JSONObject st = new JSONObject();
         st.put("asleep", false);
         st.put("calibrating", false);
+        st.put("ramping", rampingNow);
         st.put("ip", JmgoBridge.getLocalIpAddress(ctx));
         st.put("rawLux", rawLux >= 0 ? Math.round(rawLux * 100.0) / 100.0 : JSONObject.NULL);
         st.put("reflectedLux", rawLux >= 0 ? Math.round(reflectedLux * 100.0) / 100.0 : 0.0);
@@ -488,30 +627,35 @@ public final class ControlEngine {
         }
     }
 
+    private static double evalLinearCont(List<ConfigStore.Checkpoint> cps, double lux) {
+        if (lux <= cps.get(0).lux) return cps.get(0).level;
+        if (lux >= cps.get(cps.size() - 1).lux) return cps.get(cps.size() - 1).level;
+        for (int i = 0; i < cps.size() - 1; i++) {
+            ConfigStore.Checkpoint a = cps.get(i);
+            ConfigStore.Checkpoint b = cps.get(i + 1);
+            if (lux >= a.lux && lux <= b.lux) {
+                double span = Math.max(0.001, b.lux - a.lux);
+                return a.level + (lux - a.lux) / span * (b.level - a.level);
+            }
+        }
+        return cps.get(0).level;
+    }
+
     private static int evalCurve(ConfigStore.Config cfg, double lux, Integer prevLevel, boolean immediate) {
         List<ConfigStore.Checkpoint> cps = cfg.checkpoints;
         if (cps == null || cps.isEmpty()) return 5;
 
         if ("linear".equals(cfg.interpolationMode)) {
-            double cont;
-            if (lux <= cps.get(0).lux) {
-                cont = cps.get(0).level;
-            } else if (lux >= cps.get(cps.size() - 1).lux) {
-                cont = cps.get(cps.size() - 1).level;
-            } else {
-                cont = cps.get(0).level;
-                for (int i = 0; i < cps.size() - 1; i++) {
-                    ConfigStore.Checkpoint a = cps.get(i);
-                    ConfigStore.Checkpoint b = cps.get(i + 1);
-                    if (lux >= a.lux && lux <= b.lux) {
-                        double span = Math.max(0.001, b.lux - a.lux);
-                        cont = a.level + (lux - a.lux) / span * (b.level - a.level);
-                        break;
-                    }
+            double cont = evalLinearCont(cps, lux);
+            if (!immediate && prevLevel != null) {
+                double halfBand = Math.max(0.0, cfg.hysteresisLux * 0.5);
+                if (cont > prevLevel) {
+                    double shifted = evalLinearCont(cps, Math.max(0.0, lux - halfBand));
+                    if (shifted - prevLevel < 0.65) return prevLevel;
+                } else if (cont < prevLevel) {
+                    double shifted = evalLinearCont(cps, lux + halfBand);
+                    if (prevLevel - shifted < 0.65) return prevLevel;
                 }
-            }
-            if (!immediate && prevLevel != null && Math.abs(cont - prevLevel) < 0.65) {
-                return prevLevel;
             }
             return Math.max(1, Math.min(10, (int) Math.round(cont)));
         }

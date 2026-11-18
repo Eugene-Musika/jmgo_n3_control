@@ -36,11 +36,64 @@
   .subtitle { font-size: 12px; color: #94a3b8; }
   .top-right { display: flex; align-items: center; gap: 12px; }
   .toast { font-size: 13px; color: #4ade80; font-weight: 600; }
-  .url-pill {
-    background: #1e293b; border: 1px solid #334155;
-    padding: 6px 12px; border-radius: 8px;
+  .url-btn {
+    padding: 7px 13px; border-radius: 999px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px; color: #38bdf8;
+    font-size: 12px; font-weight: 700;
+  }
+  .url-on { background: #0c4a6e; border: 1px solid #38bdf8; color: #e0f2fe; }
+  .url-off { background: #1e293b; border: 1px solid #475569; color: #94a3b8; }
+
+  .quick-cal-box {
+    background: #0f1c31;
+    border: 1px solid #1e3a5f;
+    border-radius: 10px;
+    padding: 11px 13px;
+    margin-bottom: 12px;
+  }
+  .quick-cal-title {
+    font-size: 13px; font-weight: 700; color: #e0f2fe; margin-bottom: 4px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .quick-cal-controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px;
+  }
+
+  .type-pill {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    min-width: 74px;
+    text-align: center;
+  }
+  .type-auto {
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #94a3b8;
+  }
+  .type-manual {
+    background: #451a03;
+    border: 1px solid #f59e0b;
+    color: #fde68a;
+  }
+  tr.cp-manual td:first-child {
+    box-shadow: inset 3px 0 0 #f59e0b;
+  }
+
+  #calibOverlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 99999;
+    display: none;
+    background: #101010;
+  }
+  #calibOverlayCaption {
+    position: absolute;
+    right: 22px; bottom: 16px;
+    font-size: 12px;
+    opacity: 0.48;
+    pointer-events: none;
   }
   .grid4 {
     display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;
@@ -234,7 +287,9 @@
     </div>
     <div class="top-right">
       <span class="toast" id="saveToast"></span>
-      <div class="url-pill" id="lanUrl">http://127.0.0.1:8788</div>
+      <button type="button" class="url-btn url-on" id="btnLanToggle" onclick="toggleLanAccess()">
+        🌐 URL: Вкл · http://127.0.0.1:8788
+      </button>
     </div>
   </div>
 
@@ -276,21 +331,39 @@
         Стрелки пульта свободно перемещают фокус без вызова клавиатуры. Нажмите OK на любом значении, чтобы изменить его.
       </p>
 
+      <div class="quick-cal-box">
+        <div class="quick-cal-title">
+          <span>🎯 Подстроить кривую под текущий свет</span>
+          <span style="color:#38bdf8; font-weight:700;" id="qcCurLux">Сейчас: — lx</span>
+        </div>
+        <div class="hint">
+          Закрепляет текущую точку как <b>📌 Ручную</b> и пересчитывает все <b>⟳ Авто</b>-точки. Ваши другие ручные точки не меняются.
+        </div>
+        <div class="quick-cal-controls">
+          <span style="font-size:13px; color:#cbd5e1;">Желаемая яркость сейчас:</span>
+          <button type="button" class="num-pill" id="btnQcLevel"
+                  onclick="editQuickCalLevel()">6 / 10</button>
+          <button type="button" class="btn-primary" id="btnQcApply"
+                  onclick="applyQuickRecalc()">Применить и пересчитать</button>
+        </div>
+      </div>
+
       <table>
         <thead>
           <tr>
-            <th>От освещённости (lx)</th>
-            <th>Яркость (1–10)</th>
-            <th style="width:26%;">Шкала</th>
+            <th>Тип</th>
+            <th>От света (lx)</th>
+            <th>Яркость</th>
+            <th style="width:22%;">Шкала</th>
             <th></th>
           </tr>
         </thead>
         <tbody id="cpBody"></tbody>
       </table>
 
-      <div style="display:flex; gap:8px; margin-bottom:12px;">
-        <button type="button" id="btnAddCp" onclick="addCheckpoint()">+ Добавить точку</button>
-        <button type="button" id="btnResetCp" onclick="resetDefaultCheckpoints()">Сбросить кривую</button>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <button type="button" id="btnAddCp" onclick="addCheckpoint()">+ Ручная точка</button>
+        <button type="button" id="btnResetCp" onclick="resetDefaultCheckpoints()">Сбросить всё к авто</button>
       </div>
 
       <div class="row">
@@ -305,31 +378,40 @@
 
       <div class="row">
         <div>
-          <div class="row-label">Гистерезис порогов (lx)</div>
-          <div class="hint">Защита от дребезга яркости на границе порога</div>
+          <div class="row-label">Плавность смены яркости (сек на 1/10)</div>
+          <div class="hint">Меняет яркость по 1/10 за шаг вместо резких скачков (0 с — сразу)</div>
         </div>
-        <button type="button" class="num-pill" id="btnHyst"
-                onclick="editScalar('hyst', 'Гистерезис порогов (lx)', 0, 30, 0.5, 'lx')">0.5 lx</button>
+        <button type="button" class="num-pill" id="btnRamp"
+                onclick="editScalar('ramp', 'Плавность смены яркости (сек на шаг 1/10)', 0, 15, 1, 'с')">4 с</button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Окно сглаживания (сек)</div>
-          <div class="hint">Медианный фильтр против вспышек в фильмах</div>
+          <div class="row-label">Гистерезис порогов (lx)</div>
+          <div class="hint">Шаг АЦП датчика ~6 lx — против качелей рекомендуется ≥ 3.5 lx</div>
+        </div>
+        <button type="button" class="num-pill" id="btnHyst"
+                onclick="editScalar('hyst', 'Гистерезис порогов (lx)', 0, 30, 0.5, 'lx')">3.5 lx</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-label">Окно сглаживания датчика (сек)</div>
+          <div class="hint">Отсекает вспышки в кино и усредняет шаг датчика 6 lx</div>
         </div>
         <button type="button" class="num-pill" id="btnSmooth"
-                onclick="editScalar('smooth', 'Окно сглаживания (сек)', 2, 60, 2, 'с')">10 с</button>
+                onclick="editScalar('smooth', 'Окно сглаживания датчика (сек)', 4, 60, 2, 'с')">12 с</button>
       </div>
 
       <div class="row">
         <div>
           <div class="row-label">Поправка самозасветки на 10/10 (lx)</div>
-          <div class="hint">Сколько люкс добавляет отражение самого экрана в датчик</div>
+          <div class="hint">Калибровка тестирует полноэкранный серый, RGB-цвета и 100% белый</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           <button type="button" class="num-pill" id="btnRefl"
                   onclick="editScalar('refl', 'Поправка самозасветки на 10/10 (lx)', 0, 50, 0.1, 'lx')">1.5 lx</button>
-          <button type="button" id="btnCalib" onclick="startCalibration()">Калибровать (8с)</button>
+          <button type="button" id="btnCalib" onclick="startCalibration()">Калибровать (14с)</button>
         </div>
       </div>
     </div>
@@ -438,6 +520,26 @@
   </div>
 </div>
 
+<!-- Fullscreen Test Sheet Overlay when calibrating inside TV WebView -->
+<div id="calibOverlay">
+  <div id="calibOverlayCaption">Калибровка…</div>
+</div>
+
+<!-- Confirm Disable Remote LAN Access Modal -->
+<div class="modal-backdrop" id="lanConfirmModal" onclick="onBackdropClick(event, 'lanConfirmModal')">
+  <div class="modal-card">
+    <div class="modal-title">Отключить удалённый доступ по URL?</div>
+    <div class="modal-range" style="margin-bottom:16px;">
+      Веб-интерфейс в браузере на ПК/телефоне перестанет открываться (порт 8788 закроется в сети Wi‑Fi). Включить доступ обратно можно в любой момент в приложении на самом проекторе.
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="lanCancelBtn" onclick="closeAnyModal()">Отмена</button>
+      <button type="button" class="btn-danger" id="lanConfirmOffBtn" style="padding:8px 14px;"
+              onclick="confirmDisableLan()">Выключить доступ по сети</button>
+    </div>
+  </div>
+</div>
+
 <!-- TV-Friendly Select Option Modal (Up/Down never hijacked on main page!) -->
 <div class="modal-backdrop" id="selModal" onclick="onBackdropClick(event, 'selModal')">
   <div class="modal-card">
@@ -506,9 +608,13 @@ const SELECT_DEFS = {
 };
 
 let editorLoaded = false;
+let lanEn = true;
+let latestIp = '127.0.0.1';
 let autoEn = true;
 let psEn = true;
-let scalarValues = { hyst: 0.5, smooth: 10, refl: 1.5 };
+let quickCalLevel = 6;
+let quickCalTouched = false;
+let scalarValues = { ramp: 4, hyst: 3.5, smooth: 12, refl: 1.5 };
 let selectValues = {
   interp: 'step',
   psOffset: '2',
@@ -518,10 +624,12 @@ let selectValues = {
 };
 let checkpoints = [];
 let latestEffLux = null;
+let isCalibratingNow = false;
 
 // Active modal context
 let numModalCtx = null;
 let selModalCtx = null;
+let lanConfirmOpen = false;
 
 function esc(s) {
   return String(s == null ? '' : s)
@@ -534,6 +642,36 @@ function setAndroidModalOpen(open) {
       window.TvBridge.setModalOpen(!!open);
     }
   } catch (e) {}
+}
+
+function syncLanButton() {
+  const b = document.getElementById('btnLanToggle');
+  if (!b) return;
+  b.className = 'url-btn ' + (lanEn ? 'url-on' : 'url-off');
+  b.textContent = lanEn
+    ? ('🌐 URL: Вкл · http://' + latestIp + ':8788')
+    : '🔒 URL по сети: Выкл (только на ТВ)';
+}
+
+function toggleLanAccess() {
+  const isLocalTv = (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+  if (lanEn && !isLocalTv) {
+    lanConfirmOpen = true;
+    document.getElementById('lanConfirmModal').style.display = 'flex';
+    setAndroidModalOpen(true);
+    setTimeout(() => { document.getElementById('lanCancelBtn').focus(); }, 30);
+    return;
+  }
+  lanEn = !lanEn;
+  syncLanButton();
+  saveAllConfig();
+}
+
+function confirmDisableLan() {
+  closeAnyModal('btnLanToggle');
+  lanEn = false;
+  syncLanButton();
+  saveAllConfig();
 }
 
 function syncToggleBtn(id, on) {
@@ -555,9 +693,12 @@ function togglePsEn() {
 }
 
 function syncScalarButtons() {
+  document.getElementById('btnRamp').textContent =
+    Math.round(scalarValues.ramp) === 0 ? '0 с (сразу)' : (Math.round(scalarValues.ramp) + ' с');
   document.getElementById('btnHyst').textContent = scalarValues.hyst + ' lx';
   document.getElementById('btnSmooth').textContent = Math.round(scalarValues.smooth) + ' с';
   document.getElementById('btnRefl').textContent = scalarValues.refl + ' lx';
+  document.getElementById('btnQcLevel').textContent = quickCalLevel + ' / 10';
 }
 
 function syncSelectButtons() {
@@ -578,8 +719,18 @@ function renderCheckpoints() {
       if (latestEffLux >= checkpoints[i].lux) activeIdx = i;
     }
   }
-  tbody.innerHTML = checkpoints.map((cp, i) => `
-    <tr class="${i === activeIdx ? 'cp-matched' : ''}">
+  tbody.innerHTML = checkpoints.map((cp, i) => {
+    const rowCls = [
+      i === activeIdx ? 'cp-matched' : '',
+      cp.manual ? 'cp-manual' : ''
+    ].filter(Boolean).join(' ');
+    return `
+    <tr class="${rowCls}">
+      <td>
+        <button type="button" class="type-pill ${cp.manual ? 'type-manual' : 'type-auto'}"
+                id="cpType_${i}" title="Переключить Авто / Ручная точка"
+                onclick="toggleCpManual(${i})">${cp.manual ? '📌 Ручн.' : '⟳ Авто'}</button>
+      </td>
       <td>
         <button type="button" class="num-pill" id="cpLux_${i}"
                 onclick="editCp(${i}, 'lux')">${cp.lux} lx</button>
@@ -591,12 +742,58 @@ function renderCheckpoints() {
       <td><div class="cp-bar-wrap"><div class="cp-bar" style="width:${cp.level * 10}%"></div></div></td>
       <td>${checkpoints.length > 1 ? `<button type="button" class="btn-danger" onclick="removeCp(${i})">✕</button>` : ''}</td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function toggleCpManual(idx) {
+  if (!checkpoints[idx]) return;
+  checkpoints[idx].manual = !checkpoints[idx].manual;
+  renderCheckpoints();
+  saveAllConfig();
+  setTimeout(() => {
+    const el = document.getElementById('cpType_' + idx);
+    if (el) el.focus();
+  }, 40);
+}
+
+function editQuickCalLevel() {
+  openNumModal({
+    title: 'Желаемая яркость при текущем освещении комнаты',
+    value: quickCalLevel,
+    min: 1, max: 10, step: 1, unit: '/ 10',
+    returnFocusId: 'btnQcLevel',
+    onCommit: (val) => {
+      quickCalLevel = Math.round(val);
+      quickCalTouched = true;
+      syncScalarButtons();
+    }
+  });
+}
+
+async function applyQuickRecalc() {
+  try {
+    const r = await fetch('/api/recalculate-curve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ desiredLevel: quickCalLevel })
+    });
+    const j = await r.json();
+    if (j.ok && j.config) {
+      loadConfigIntoForm(j.config);
+      showToast('Кривая пересчитана ✓');
+      pollStatus();
+    }
+  } catch (e) {
+    showToast('Ошибка пересчёта');
+  }
 }
 
 function openNumModal(opts) {
   selModalCtx = null;
+  lanConfirmOpen = false;
   document.getElementById('selModal').style.display = 'none';
+  document.getElementById('lanConfirmModal').style.display = 'none';
   numModalCtx = {
     value: opts.value,
     min: opts.min,
@@ -675,7 +872,9 @@ function openSelectModal(key) {
   const def = SELECT_DEFS[key];
   if (!def) return;
   numModalCtx = null;
+  lanConfirmOpen = false;
   document.getElementById('numModal').style.display = 'none';
+  document.getElementById('lanConfirmModal').style.display = 'none';
   selModalCtx = { key, returnFocusId: def.btnId };
   document.getElementById('smTitle').textContent = def.title;
 
@@ -710,14 +909,21 @@ function chooseSelectOption(key, val) {
 }
 
 function closeAnyModal(overrideFocusId) {
+  if (isCalibratingNow) {
+    cancelCalibration();
+    return;
+  }
   const focusId = overrideFocusId
     || (numModalCtx && numModalCtx.returnFocusId)
-    || (selModalCtx && selModalCtx.returnFocusId);
+    || (selModalCtx && selModalCtx.returnFocusId)
+    || (lanConfirmOpen ? 'btnLanToggle' : null);
   try { document.getElementById('nmTextInput').blur(); } catch (e) {}
   document.getElementById('numModal').style.display = 'none';
   document.getElementById('selModal').style.display = 'none';
+  document.getElementById('lanConfirmModal').style.display = 'none';
   numModalCtx = null;
   selModalCtx = null;
+  lanConfirmOpen = false;
   setAndroidModalOpen(false);
   if (focusId) {
     setTimeout(() => {
@@ -736,7 +942,8 @@ function onBackdropClick(e, id) {
 }
 
 function editScalar(key, title, min, max, step, unit) {
-  const btnId = key === 'hyst' ? 'btnHyst' : (key === 'smooth' ? 'btnSmooth' : 'btnRefl');
+  const btnMap = { ramp: 'btnRamp', hyst: 'btnHyst', smooth: 'btnSmooth', refl: 'btnRefl' };
+  const btnId = btnMap[key] || 'btnHyst';
   openNumModal({
     title,
     value: scalarValues[key],
@@ -767,6 +974,7 @@ function editCp(idx, field) {
       const targetObj = checkpoints[idx];
       if (isLux) targetObj.lux = val;
       else targetObj.level = Math.round(val);
+      targetObj.manual = true; // Manual edits pin the checkpoint automatically
       checkpoints.sort((a, b) => a.lux - b.lux);
       const newIdx = checkpoints.indexOf(targetObj);
       renderCheckpoints();
@@ -782,7 +990,12 @@ function editCp(idx, field) {
 
 // Remote D-pad & keyboard handling inside modals
 document.addEventListener('keydown', (e) => {
-  if (!numModalCtx && !selModalCtx) return;
+  if (isCalibratingNow && e.key === 'Escape') {
+    e.preventDefault();
+    cancelCalibration();
+    return;
+  }
+  if (!numModalCtx && !selModalCtx && !lanConfirmOpen) return;
 
   if (e.key === 'Escape') {
     e.preventDefault();
@@ -805,7 +1018,6 @@ document.addEventListener('keydown', (e) => {
       }
     }
     if (active && active.id === 'nmTextInput') {
-      // If user dismissed on-screen keyboard with Back, Up/Down cleanly leaves input instead of mutating value
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         active.blur();
@@ -836,7 +1048,11 @@ document.addEventListener('focusin', (e) => {
 
 function addCheckpoint() {
   const last = checkpoints.length ? checkpoints[checkpoints.length - 1] : { lux: 0, level: 5 };
-  checkpoints.push({ lux: Math.round((last.lux + 15) * 10) / 10, level: Math.min(10, last.level + 1) });
+  checkpoints.push({
+    lux: Math.round((last.lux + 15) * 10) / 10,
+    level: Math.min(10, last.level + 1),
+    manual: true
+  });
   renderCheckpoints();
   saveAllConfig();
   setTimeout(() => {
@@ -859,12 +1075,12 @@ function removeCp(idx) {
 
 function resetDefaultCheckpoints() {
   checkpoints = [
-    { lux: 0, level: 2 },
-    { lux: 2, level: 4 },
-    { lux: 5, level: 5 },
-    { lux: 15, level: 7 },
-    { lux: 40, level: 9 },
-    { lux: 80, level: 10 }
+    { lux: 0, level: 2, manual: false },
+    { lux: 2, level: 4, manual: false },
+    { lux: 5, level: 5, manual: false },
+    { lux: 15, level: 7, manual: false },
+    { lux: 40, level: 9, manual: false },
+    { lux: 80, level: 10, manual: false }
   ];
   renderCheckpoints();
   saveAllConfig();
@@ -876,13 +1092,17 @@ function resetDefaultCheckpoints() {
 
 function loadConfigIntoForm(cfg) {
   if (!cfg) return;
+  lanEn = cfg.lanAccessEnabled !== false;
+  syncLanButton();
+
   autoEn = !!cfg.autoBrightnessEnabled;
   psEn = !!cfg.psProfileEnabled;
   syncToggleBtn('btnAutoEn', autoEn);
   syncToggleBtn('btnPsEn', psEn);
 
-  scalarValues.hyst = cfg.hysteresisLux != null ? Number(cfg.hysteresisLux) : 0.5;
-  scalarValues.smooth = cfg.smoothingSeconds != null ? Number(cfg.smoothingSeconds) : 10;
+  scalarValues.ramp = cfg.rampStepSeconds != null ? Number(cfg.rampStepSeconds) : 4;
+  scalarValues.hyst = cfg.hysteresisLux != null ? Number(cfg.hysteresisLux) : 3.5;
+  scalarValues.smooth = cfg.smoothingSeconds != null ? Number(cfg.smoothingSeconds) : 12;
   scalarValues.refl = cfg.reflectionMaxLux != null ? Number(cfg.reflectionMaxLux) : 1.5;
   syncScalarButtons();
 
@@ -893,14 +1113,20 @@ function loadConfigIntoForm(cfg) {
   selectValues.psFilter = cfg.psSourceFilter || 'any_hdmi';
   syncSelectButtons();
 
-  checkpoints = (cfg.checkpoints || []).map(c => ({ lux: Number(c.lux), level: Number(c.level) }));
+  checkpoints = (cfg.checkpoints || []).map(c => ({
+    lux: Number(c.lux),
+    level: Number(c.level),
+    manual: !!c.manual
+  }));
   renderCheckpoints();
 }
 
 async function saveAllConfig() {
   const payload = {
+    lanAccessEnabled: lanEn,
     autoBrightnessEnabled: autoEn,
     interpolationMode: selectValues.interp,
+    rampStepSeconds: Math.round(scalarValues.ramp),
     hysteresisLux: scalarValues.hyst,
     smoothingSeconds: Math.round(scalarValues.smooth),
     reflectionMaxLux: scalarValues.refl,
@@ -934,9 +1160,20 @@ function showToast(msg) {
 }
 
 async function startCalibration() {
+  if (isCalibratingNow) {
+    cancelCalibration();
+    return;
+  }
   try {
     await fetch('/api/calibrate', { method: 'POST', body: '{}' });
-    editorLoaded = false; // reload updated reflectionMaxLux once calibration finishes
+    editorLoaded = false;
+    pollStatus();
+  } catch (e) {}
+}
+
+async function cancelCalibration() {
+  try {
+    await fetch('/api/calibrate-cancel', { method: 'POST', body: '{}' });
     pollStatus();
   } catch (e) {}
 }
@@ -959,13 +1196,28 @@ function llName(v) {
   return '—';
 }
 
+function hexBrightness(hex) {
+  if (!hex || hex.length < 7) return 0;
+  const r = parseInt(hex.slice(1, 3), 16) || 0;
+  const g = parseInt(hex.slice(3, 5), 16) || 0;
+  const b = parseInt(hex.slice(5, 7), 16) || 0;
+  return (r * 299 + g * 587 + b * 114) / 1000;
+}
+
 async function pollStatus() {
   try {
     const r = await fetch('/api/status');
     const s = await r.json();
 
     if (s.ip) {
-      document.getElementById('lanUrl').textContent = 'http://' + s.ip + ':8788';
+      latestIp = s.ip;
+      syncLanButton();
+    }
+
+    if (!quickCalTouched && s.currentBrightness != null) {
+      quickCalLevel = s.currentBrightness;
+      const qcBtn = document.getElementById('btnQcLevel');
+      if (qcBtn) qcBtn.textContent = quickCalLevel + ' / 10';
     }
 
     if (!editorLoaded && s.config && !s.calibrating) {
@@ -977,17 +1229,35 @@ async function pollStatus() {
       }
     }
 
+    isCalibratingNow = !!s.calibrating;
     const btnCalib = document.getElementById('btnCalib');
+    const ov = document.getElementById('calibOverlay');
     if (s.calibrating) {
-      btnCalib.textContent = s.calibrationStep || 'Калибровка…';
-      btnCalib.disabled = true;
+      btnCalib.textContent = '✕ Отмена · ' + (s.calibrationStep || 'Калибровка…');
+      if (window.TvBridge) {
+        const bgHex = s.calibrationColor || '#101010';
+        ov.style.display = 'block';
+        ov.style.background = bgHex;
+        const cap = document.getElementById('calibOverlayCaption');
+        cap.style.color = hexBrightness(bgHex) > 140 ? '#0f172a' : '#e2e8f0';
+        cap.textContent = (s.calibrationStep || 'Калибровка…') + '  ·  [Назад — отмена]';
+        setAndroidModalOpen(true);
+      }
     } else {
-      btnCalib.textContent = 'Калибровать (8с)';
-      btnCalib.disabled = false;
+      btnCalib.textContent = 'Калибровать (14с)';
+      if (ov.style.display !== 'none') {
+        ov.style.display = 'none';
+        if (!numModalCtx && !selModalCtx && !lanConfirmOpen) {
+          setAndroidModalOpen(false);
+        }
+      }
     }
 
     const prevMatched = latestEffLux;
     latestEffLux = s.effectiveLux;
+    document.getElementById('qcCurLux').textContent =
+      'Сейчас: ' + (s.effectiveLux != null ? (s.effectiveLux.toFixed(1) + ' lx') : '— lx');
+
     if (prevMatched !== latestEffLux && editorLoaded) {
       const rows = document.querySelectorAll('#cpBody tr');
       let activeIdx = -1;
@@ -1009,11 +1279,13 @@ async function pollStatus() {
       ' lx · Засветка: −' + (s.reflectedLux != null ? s.reflectedLux.toFixed(1) : '0.0') + ' lx';
 
     const curBrt = s.currentBrightness != null ? s.currentBrightness : '—';
-    document.getElementById('mBrt').textContent = curBrt + ' / 10';
+    document.getElementById('mBrt').textContent =
+      curBrt + ' / 10' + (s.ramping ? ' ⟳' : '');
     const offStr = s.psOffsetApplied ? ((s.psOffsetApplied > 0 ? ' +' : ' ') + s.psOffsetApplied + ' PS') : '';
+    const rampNote = s.ramping ? (' · плавно → ' + s.targetBrightness + '/10') : '';
     document.getElementById('mBrtSub').textContent =
       'Расчёт: ' + (s.baseBrightness || '—') + offStr + ' → ' + (s.targetBrightness || '—') +
-      '/10' + (s.laserRgb ? (' · ' + s.laserRgb) : '');
+      '/10' + rampNote + (s.laserRgb ? (' · ' + s.laserRgb) : '');
 
     const isPs = s.source === 'ps5';
     const simNote = s.simulateSource && s.simulateSource !== 'auto' ? ' [ТЕСТ]' : '';
@@ -1065,8 +1337,11 @@ async function pollStatus() {
   } catch (e) {}
 }
 
-pollStatus();
-setInterval(pollStatus, 1500);
+async function statusLoop() {
+  await pollStatus();
+  setTimeout(statusLoop, isCalibratingNow ? 400 : 1400);
+}
+statusLoop();
 </script>
 </body>
 </html>

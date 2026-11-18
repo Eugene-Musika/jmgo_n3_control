@@ -240,10 +240,7 @@ public final class JmgoBridge {
     public static double estimateReflectedLux(int level, double reflectionMaxLux) {
         if (reflectionMaxLux <= 0) return 0.0;
         int idx = Math.max(1, Math.min(10, level)) - 1;
-        double minFrac = LUMEN_CURVE[0];
-        double curFrac = LUMEN_CURVE[idx];
-        double norm = (curFrac - minFrac) / (1.0 - minFrac);
-        return Math.max(0.0, reflectionMaxLux * norm);
+        return Math.max(0.0, reflectionMaxLux * LUMEN_CURVE[idx]);
     }
 
     public Integer dlpGetInt(int idx) {
