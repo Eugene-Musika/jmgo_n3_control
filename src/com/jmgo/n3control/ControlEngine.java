@@ -70,6 +70,11 @@ public final class ControlEngine {
     private long awakeSinceMs = 0L;
     private long gtvReturnedAtMs = 0L;
 
+    // Quick side-panel preview & manual session overrides
+    private volatile Integer quickPreviewBrightness = null;
+    private volatile long quickPreviewExpiresMs = 0L;
+    private volatile Integer manualPsOverrideLevel = null;
+
     private ControlEngine(Context ctx) {
         this.ctx = ctx;
         this.store = new ConfigStore(ctx);
@@ -122,6 +127,8 @@ public final class ControlEngine {
             out.put("calibrating", calibrating);
             out.put("calibrationStep", calibrationStep);
             out.put("calibrationColor", calibrationColorHex);
+            Integer qp = quickPreviewBrightness;
+            out.put("quickPreviewBrightness", qp != null ? qp : JSONObject.NULL);
             out.put("config", ConfigStore.toJson(config));
             synchronized (eventLog) {
                 JSONArray logs = new JSONArray();
@@ -169,6 +176,190 @@ public final class ControlEngine {
                 luxToUse, currentAutoBaseLevel));
         notifyAll();
         return config;
+    }
+
+    private boolean computePsActiveNow(ConfigStore.Config cfg) {
+        boolean realHdmi = bridge.isHdmiActive(ctx, cfg.psSourceFilter);
+        String sim = this.simulateSource;
+        return "ps5".equals(sim) ? true : ("gtv".equals(sim) ? false : realHdmi);
+    }
+
+    public synchronized boolean isPsSourceActive() {
+        bridge.ensureBound(ctx);
+        return computePsActiveNow(this.config);
+    }
+
+    public double getLatestEffectiveLux() {
+        return latestEffectiveLux;
+    }
+
+    public Integer getQuickPreviewBrightness() {
+        Integer qp = quickPreviewBrightness;
+        if (qp != null && SystemClock.elapsedRealtime() < quickPreviewExpiresMs) {
+            return qp;
+        }
+        return null;
+    }
+
+    public Integer readLiveBrightnessLevel() {
+        Integer qp = getQuickPreviewBrightness();
+        if (qp != null) return qp;
+        bridge.ensureBound(ctx);
+        return bridge.getBrightnessLevel();
+    }
+
+    public int readLivePictureMode() {
+        bridge.ensureBound(ctx);
+        return bridge.getPictureMode(ctx);
+    }
+
+    public int readLiveLowLatencyMode() {
+        bridge.ensureBound(ctx);
+        return bridge.getLowLatencyMode();
+    }
+
+    public synchronized ConfigStore.Config setAutoBrightnessEnabled(boolean enabled) {
+        Integer preview = getQuickPreviewBrightness();
+        quickPreviewBrightness = null;
+        quickPreviewExpiresMs = 0L;
+        if (!enabled && preview != null) {
+            if (rollback.active) {
+                manualPsOverrideLevel = preview;
+            } else {
+                rollback.gtvManualBrightness = preview;
+                store.saveRollback(rollback);
+            }
+            bridge.ensureBound(ctx);
+            bridge.setBrightnessLevel(preview);
+        }
+        try {
+            JSONObject patch = new JSONObject();
+            patch.put("autoBrightnessEnabled", enabled);
+            config = store.updateFromJson(patch);
+        } catch (Throwable ignored) {}
+        if (enabled) {
+            bridge.ensureStockAutoBrightnessOff(ctx);
+        }
+        forceImmediateEval = true;
+        lastRampStepMs = 0L;
+        logEvent("Автояркость: " + (enabled ? "ВКЛ." : "ВЫКЛ."));
+        notifyAll();
+        return config;
+    }
+
+    public synchronized int setQuickBrightnessLevel(int level) {
+        int clamped = Math.max(1, Math.min(10, level));
+        bridge.ensureBound(ctx);
+        bridge.setBrightnessLevel(clamped);
+
+        ConfigStore.Config cfg = this.config;
+        if (cfg.autoBrightnessEnabled) {
+            quickPreviewBrightness = clamped;
+            quickPreviewExpiresMs = SystemClock.elapsedRealtime() + 30_000L;
+            logEvent("Быстрая шторка: предпросмотр яркости " + clamped + "/10");
+        } else {
+            quickPreviewBrightness = null;
+            quickPreviewExpiresMs = 0L;
+            boolean psActive = computePsActiveNow(cfg);
+            if (psActive && cfg.psProfileEnabled) {
+                manualPsOverrideLevel = clamped;
+            } else {
+                rollback.gtvManualBrightness = clamped;
+                store.saveRollback(rollback);
+            }
+            logEvent("Быстрая шторка: ручная яркость " + clamped + "/10");
+        }
+        forceImmediateEval = true;
+        lastRampStepMs = SystemClock.elapsedRealtime();
+        notifyAll();
+        return clamped;
+    }
+
+    public synchronized void clearQuickBrightnessPreview() {
+        if (quickPreviewBrightness != null) {
+            quickPreviewBrightness = null;
+            quickPreviewExpiresMs = 0L;
+            forceImmediateEval = true;
+            notifyAll();
+        }
+    }
+
+    public synchronized ConfigStore.Config pinQuickBrightnessToCurve(int displayedLevel) {
+        int clamped = Math.max(1, Math.min(10, displayedLevel));
+        ConfigStore.Config cfg = this.config;
+        boolean psActive = computePsActiveNow(cfg);
+        int appliedOffset = (psActive && cfg.psProfileEnabled) ? cfg.psBrightnessOffset : 0;
+        int desiredBaseLevel = Math.max(1, Math.min(10, clamped - appliedOffset));
+
+        quickPreviewBrightness = null;
+        quickPreviewExpiresMs = 0L;
+        manualPsOverrideLevel = null;
+
+        if (!cfg.autoBrightnessEnabled) {
+            try {
+                JSONObject patch = new JSONObject();
+                patch.put("autoBrightnessEnabled", true);
+                config = store.updateFromJson(patch);
+            } catch (Throwable ignored) {}
+            bridge.ensureStockAutoBrightnessOff(ctx);
+        }
+
+        ConfigStore.Config updated = recalculateCurveForCurrentLight(desiredBaseLevel, null);
+        int targetFinal = Math.max(1, Math.min(10, desiredBaseLevel + appliedOffset));
+        bridge.ensureBound(ctx);
+        bridge.setBrightnessLevel(targetFinal);
+        lastRampStepMs = SystemClock.elapsedRealtime();
+        return updated;
+    }
+
+    public synchronized int setQuickPicturePreset(String preset) {
+        bridge.ensureBound(ctx);
+        int curPm = bridge.getPictureMode(ctx);
+        boolean isHdr = JmgoBridge.isHdrPictureMode(curPm);
+        int modeId = JmgoBridge.presetToModeId(preset, isHdr);
+        if (modeId < 0) return curPm;
+
+        bridge.setPictureMode(ctx, modeId);
+        ConfigStore.Config cfg = this.config;
+        boolean psActive = computePsActiveNow(cfg);
+        if (psActive && cfg.psProfileEnabled) {
+            try {
+                JSONObject patch = new JSONObject();
+                patch.put("psPicturePreset", preset);
+                config = store.updateFromJson(patch);
+            } catch (Throwable ignored) {}
+        } else {
+            if (isHdr) rollback.gtvHdrPictureMode = modeId;
+            else rollback.gtvSdrPictureMode = modeId;
+            store.saveRollback(rollback);
+        }
+        logEvent("Быстрая шторка: режим картинки → " + JmgoBridge.pictureModeLabel(modeId, true));
+        forceImmediateEval = true;
+        notifyAll();
+        return modeId;
+    }
+
+    public synchronized int setQuickLowLatencyMode(int mode) {
+        int clamped = (mode == 1) ? 1 : 0;
+        bridge.ensureBound(ctx);
+        bridge.setLowLatencyMode(clamped);
+
+        ConfigStore.Config cfg = this.config;
+        boolean psActive = computePsActiveNow(cfg);
+        if (psActive && cfg.psProfileEnabled) {
+            try {
+                JSONObject patch = new JSONObject();
+                patch.put("psLowLatencyMode", clamped);
+                config = store.updateFromJson(patch);
+            } catch (Throwable ignored) {}
+        } else {
+            rollback.gtvLowLatency = clamped;
+            store.saveRollback(rollback);
+        }
+        logEvent("Быстрая шторка: игровой отклик → " + (clamped == 1 ? "14 мс (ВКЛ)" : "ВЫКЛ"));
+        forceImmediateEval = true;
+        notifyAll();
+        return clamped;
     }
 
     public synchronized void setSimulateSource(String mode) {
@@ -440,11 +631,28 @@ public final class ControlEngine {
         }
 
         int appliedOffset = (psActiveNow && cfg.psProfileEnabled) ? cfg.psBrightnessOffset : 0;
-        int targetFinalLevel = Math.max(1, Math.min(10, baseLevel + appliedOffset));
+        Integer activePreview = null;
+        if (quickPreviewBrightness != null) {
+            if (nowElapsed < quickPreviewExpiresMs) {
+                activePreview = quickPreviewBrightness;
+            } else {
+                quickPreviewBrightness = null;
+                quickPreviewExpiresMs = 0L;
+            }
+        }
 
-        // Write brightness smoothly (1/10 step at a time unless HDMI source is switching or rampStepSeconds == 0)
+        int targetFinalLevel;
+        if (activePreview != null) {
+            targetFinalLevel = activePreview;
+        } else if (!cfg.autoBrightnessEnabled && rollback.active && manualPsOverrideLevel != null) {
+            targetFinalLevel = manualPsOverrideLevel;
+        } else {
+            targetFinalLevel = Math.max(1, Math.min(10, baseLevel + appliedOffset));
+        }
+
+        // Write brightness smoothly (1/10 step at a time unless HDMI source is switching, previewing, or rampStepSeconds == 0)
         boolean fixedSpecialMode = (brtMode != null && (brtMode == 15 || brtMode == 22));
-        boolean shouldControlBrt = cfg.autoBrightnessEnabled || rollback.active || immediate;
+        boolean shouldControlBrt = cfg.autoBrightnessEnabled || rollback.active || immediate || activePreview != null;
         boolean rampingNow = false;
         if (!inWakeGrace && shouldControlBrt && !fixedSpecialMode) {
             if (hwBrt == null) {
@@ -453,7 +661,7 @@ public final class ControlEngine {
                     lastRampStepMs = nowElapsed;
                 }
             } else if (hwBrt != targetFinalLevel) {
-                if (sourceJustSwitched || cfg.rampStepSeconds <= 0) {
+                if (sourceJustSwitched || activePreview != null || cfg.rampStepSeconds <= 0) {
                     if (bridge.setBrightnessLevel(targetFinalLevel)) {
                         logEvent(String.format(Locale.ROOT,
                                 "Яркость %d → %d/10 (база %d%s, свет %.1f lx)",
@@ -571,6 +779,7 @@ public final class ControlEngine {
             if (rollback.active) {
                 // Exiting PlayStation back to Google TV (or profile disabled): full rollback
                 rollback.active = false;
+                manualPsOverrideLevel = null;
                 store.saveRollback(rollback);
                 gtvReturnedAtMs = nowElapsed;
                 forceImmediateEval = true;

@@ -456,8 +456,13 @@ public final class JmgoBridge {
         }
     }
 
-    private static boolean isTransientOverlayPackage(String pkg) {
+    private static boolean isTransientOverlayComponent(String pkg, String cls) {
         if (pkg == null || pkg.isEmpty()) return true;
+        if (pkg.equals("com.jmgo.n3control") && cls != null) {
+            if (cls.endsWith("QuickPanelActivity") || cls.endsWith("CalibrationActivity")) {
+                return true;
+            }
+        }
         return pkg.equals("com.android.systemui")
                 || pkg.equals("com.android.tv.settings")
                 || pkg.equals("com.jmgo.android.tv.globalkeyoverlay")
@@ -496,7 +501,8 @@ public final class JmgoBridge {
                     events.getNextEvent(ev);
                     if (ev.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) {
                         String pkg = ev.getPackageName();
-                        if (!isTransientOverlayPackage(pkg)) {
+                        String cls = ev.getClassName();
+                        if (!isTransientOverlayComponent(pkg, cls)) {
                             lastForegroundPkg = pkg;
                         }
                     }
@@ -553,6 +559,10 @@ public final class JmgoBridge {
         return mode >= 16 && mode <= 23;
     }
 
+    public static final String[] PICTURE_PRESETS = {
+            "dynamic", "vivid", "standard", "movie", "soft", "office"
+    };
+
     /** Maps preset slug ("dynamic", "vivid", "movie", "standard", "soft", "office") to SDR/HDR10 ID. */
     public static int presetToModeId(String preset, boolean hdr) {
         if (preset == null) return -1;
@@ -564,6 +574,25 @@ public final class JmgoBridge {
             case "movie":   return hdr ? 19 : 9;
             case "office":  return hdr ? 21 : 2;
             default:        return -1;
+        }
+    }
+
+    /** Maps SDR/HDR10 picture mode ID back to preset slug, or "" for non-preset IDs. */
+    public static String modeIdToPreset(int mode) {
+        switch (mode) {
+            case 0:
+            case 22: return "dynamic";
+            case 3:
+            case 16: return "vivid";
+            case 7:
+            case 17: return "standard";
+            case 11:
+            case 18: return "soft";
+            case 9:
+            case 19: return "movie";
+            case 2:
+            case 21: return "office";
+            default: return "";
         }
     }
 
