@@ -28,6 +28,19 @@ adb shell dumpsys deviceidle whitelist +com.jmgo.n3control
 adb shell am broadcast -a com.jmgo.action.STR_SCREEN_ON -n com.jmgo.n3control/.BootReceiver
 ```
 
+## Publishing a release
+
+Bump `versionCode` / `versionName` in `AndroidManifest.xml`, commit, then run:
+
+```bash
+./publish.sh            # extra flags go to `gh release create`, e.g. --draft or --notes-file NOTES.md
+```
+
+It requires a clean working tree, the existing `release.jks`, and a `gh` login for `Eugene-Musika` (override with `GH_USER=...`); the
+script uses that account's token via `GH_TOKEN`, regardless of the active `gh` account. It builds and verifies
+`build/JMGO-N3-Control-v<versionName>.apk`, pushes `HEAD` and the `v<versionName>` tag, and creates the GitHub
+release with the APK attached (auto-generated notes unless you pass your own).
+
 ## Language
 
 The dashboard, quick panel, calibration and service notification support English,
