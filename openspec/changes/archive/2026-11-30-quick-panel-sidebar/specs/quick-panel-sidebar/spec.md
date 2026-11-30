@@ -22,11 +22,11 @@ The application SHALL keep a single Google TV Home launcher icon that opens the 
 - **THEN** the quick side panel closes and returns focus to the underlying screen
 
 ### Requirement: Translucent right-aligned side panel with D-pad navigation
-The quick side panel SHALL render as a compact translucent card docked to the right edge of the viewport, fully operable via D-pad directional keys, select (`OK`), and `Back` without invoking any on-screen keyboard or browser engine.
+The quick side panel SHALL render as a narrow translucent charcoal card docked to the right edge of the viewport with proportions and item styling matching native Google TV and JMGO settings side panels (borderless dark item pills that invert to a solid light fill with dark text when focused), fully operable via D-pad keys, select (`OK`), and `Back` without invoking any on-screen keyboard or browser engine.
 
 #### Scenario: Navigating and dismissing with TV remote
 - **WHEN** the quick side panel is open and the user presses D-pad Up, Down, Left, or Right
-- **THEN** a high-contrast focus highlight moves smoothly across interactive controls without leaving the panel
+- **THEN** the focused control row highlights with a solid light surface and dark foreground text without focus leaving the panel
 - **AND** pressing the remote `Back` button closes the panel immediately
 
 ### Requirement: Live telemetry display in the quick side panel
@@ -48,15 +48,22 @@ The quick side panel SHALL allow toggling automatic brightness on or off, steppi
 - **THEN** the system saves a manual curve checkpoint for the current effective room lux (accounting for any active HDMI brightness offset) and recalculates automatic curve checkpoints
 
 ### Requirement: Quick picture mode and low-latency controls synchronized across sources
-The quick side panel SHALL allow cycling picture presets (automatically applying the matching SDR or HDR10 mode identifier) and toggling keystone-safe `14 ms` Low Latency mode without being reverted by the background control loop.
+The quick side panel SHALL allow cycling picture presets (automatically applying the matching SDR or HDR10 mode identifier) and cycling all three projector Low Latency modes (`Off`, `Low Latency` with keystone preserved, and `Ultra-low Latency`) without being reverted by the background control loop.
 
 #### Scenario: Changing picture preset or low latency on Google TV
-- **WHEN** Google TV is the active source and the user changes the picture preset or Low Latency toggle in the quick side panel
-- **THEN** the projector applies the selected SDR or HDR10 picture mode or Low Latency state immediately
+- **WHEN** Google TV is the active source and the user changes the picture preset or selects any Low Latency mode (`Off`, `Low Latency`, or `Ultra-low Latency`) in the quick side panel
+- **THEN** the projector applies the selected SDR or HDR10 picture mode or Low Latency mode immediately
 
 #### Scenario: Changing picture preset or low latency during active PlayStation HDMI session
-- **WHEN** the PlayStation HDMI profile is active and the user changes the picture preset or Low Latency toggle in the quick side panel
+- **WHEN** the PlayStation HDMI profile is active and the user changes the picture preset or selects `Off`, `Low Latency`, or `Ultra-low Latency` in the quick side panel
 - **THEN** the projector applies the new setting immediately and updates the active PlayStation profile preference so the background loop keeps the chosen state
+
+### Requirement: Automatic keystone and digital zoom restoration after Ultra-low Latency
+Because projector firmware resets 4-corner keystone and digital zoom to flat defaults when entering `Ultra-low Latency`, the system SHALL snapshot active 4-corner keystone and digital zoom coordinates prior to `Ultra-low Latency` activation and automatically restore them when transitioning from `Ultra-low Latency` back to `Low Latency` or `Off`.
+
+#### Scenario: Exiting Ultra-low Latency to Low Latency or Off
+- **WHEN** the projector has non-flat keystone or digital zoom configured, enters `Ultra-low Latency`, and subsequently switches to `Low Latency` or `Off` (manually or via HDMI profile rollback)
+- **THEN** the previously saved 4-corner keystone coordinates and digital zoom settings are automatically re-applied after the display pipeline finishes switching modes
 
 ### Requirement: Non-disruptive PlayStation HDMI profile and audio preservation
 Opening, operating, or closing the quick side panel over an active HDMI session MUST NOT request audio focus, dispatch media pause events, mute HDMI audio, or trigger a rollback from the PlayStation HDMI profile to Google TV settings.

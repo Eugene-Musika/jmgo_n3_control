@@ -2,4 +2,43 @@
 <resources>
     <string name="app_name">JMGO N3 Control</string>
     <string name="quick_panel_label">JMGO Quick Panel</string>
+    <string name="calibration_caption">%1$s  ·  [Back to cancel]</string>
+    <string name="calibration_in_progress">Calibrating…</string>
+    <string name="calibration_stage_1">Step 1/5: Dark screen (1/10)…</string>
+    <string name="calibration_stage_2" formatted="false">Step 2/5: 50% gray (10/10)…</string>
+    <string name="calibration_stage_3">Step 3/5: Warm color (10/10)…</string>
+    <string name="calibration_stage_4">Step 4/5: Cool color (10/10)…</string>
+    <string name="calibration_stage_5" formatted="false">Step 5/5: 100% white (10/10)…</string>
+    <string name="picture_mode_game">Game</string>
+    <string name="picture_mode_outdoor">Outdoor</string>
+    <string name="picture_mode_id">ID %1$d</string>
+    <string name="picture_mode_dynamic">Dynamic</string>
+    <string name="picture_mode_vivid">Vivid</string>
+    <string name="picture_mode_standard">Standard</string>
+    <string name="picture_mode_movie">Movie</string>
+    <string name="picture_mode_soft">Soft</string>
+    <string name="picture_mode_office">Office</string>
+    <string name="laser_brightness">Laser brightness</string>
+    <string name="auto_brightness">Auto-brightness</string>
+    <string name="picture_mode">Picture mode</string>
+    <string name="low_latency">Low latency</string>
+    <string name="open_dashboard">All dashboard settings</string>
+    <string name="latency_off">Off</string>
+    <string name="latency_low">Low</string>
+    <string name="latency_ultra">Ultra-low</string>
+    <string name="latency_hint_low">~14 ms · keystone</string>
+    <string name="latency_hint_ultra">No keystone</string>
+    <string name="source_ps">PlayStation (HDMI)</string>
+    <string name="source_gtv">Google TV</string>
+    <string name="lux_value">%1$.1f lx</string>
+    <string name="panel_telemetry">Light: %1$s · %2$s</string>
+    <string name="brightness_preview">Laser brightness · preview</string>
+    <string name="brightness_ps_offset">Laser brightness (%1$+d PS)</string>
+    <string name="pin_saved">✓ Saved to curve</string>
+    <string name="pin_saved_detail">Automatic points recalculated</string>
+    <string name="pin_brightness_lux">Pin %1$d/10 at %2$s</string>
+    <string name="pin_brightness">Pin %1$d/10 for current light</string>
+    <string name="pin_recalculate_ps">Recalculate curve (base %1$d/10 + PS)</string>
+    <string name="pin_recalculate">Recalculate curve for the room</string>
+    <string name="notification_status">Auto-brightness and PlayStation HDMI profile active</string>
 </resources>

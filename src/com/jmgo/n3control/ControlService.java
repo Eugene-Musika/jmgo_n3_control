@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -20,6 +21,7 @@ public final class ControlService extends Service {
 
     private ControlEngine engine;
     private WebServer webServer;
+    private String notificationLanguage;
 
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
@@ -46,12 +48,11 @@ public final class ControlService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        startInForeground();
-
         engine = ControlEngine.get(this);
+        startInForeground();
         engine.start();
 
-        webServer = new WebServer(this, engine);
+        webServer = new WebServer(this, engine, () -> getMainExecutor().execute(this::refreshNotification));
         webServer.start();
 
         IntentFilter filter = new IntentFilter();
@@ -67,25 +68,39 @@ public final class ControlService extends Service {
     }
 
     private void startInForeground() {
-        try {
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel ch = new NotificationChannel(
-                        CHANNEL_ID, "JMGO N3 Control", NotificationManager.IMPORTANCE_MIN);
-                ch.setShowBadge(false);
-                nm.createNotificationChannel(ch);
-            }
-            Notification.Builder b = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    ? new Notification.Builder(this, CHANNEL_ID)
-                    : new Notification.Builder(this);
-            Notification n = b
-                    .setContentTitle("JMGO N3 Control")
-                    .setContentText("Auto-Brightness & PlayStation HDMI Profile active")
-                    .setSmallIcon(R.drawable.icon)
-                    .setOngoing(true)
-                    .build();
-            startForeground(NOTIF_ID, n);
-        } catch (Throwable ignored) {}
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel(
+                CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_MIN);
+        ch.setShowBadge(false);
+        nm.createNotificationChannel(ch);
+        notificationLanguage = LocaleHelper.effectiveLanguage(engine.getConfig().language);
+        startForeground(NOTIF_ID, buildNotification(notificationLanguage));
+    }
+
+    private Notification buildNotification(String language) {
+        Context localized = LocaleHelper.wrap(this, language);
+        return new Notification.Builder(localized, CHANNEL_ID)
+                .setContentTitle(localized.getString(R.string.app_name))
+                .setContentText(localized.getString(R.string.notification_status))
+                .setSmallIcon(R.drawable.icon)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build();
+    }
+
+    private void refreshNotification() {
+        if (notificationLanguage == null) return;
+        String language = LocaleHelper.effectiveLanguage(engine.getConfig().language);
+        if (!language.equals(notificationLanguage)) {
+            getSystemService(NotificationManager.class).notify(NOTIF_ID, buildNotification(language));
+            notificationLanguage = language;
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        refreshNotification();
     }
 
     @Override
@@ -96,6 +111,7 @@ public final class ControlService extends Service {
 
     @Override
     public void onDestroy() {
+        notificationLanguage = null;
         try { unregisterReceiver(screenReceiver); } catch (Throwable ignored) {}
         if (webServer != null) webServer.stop();
         if (engine != null) engine.stop();

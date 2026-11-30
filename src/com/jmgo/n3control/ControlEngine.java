@@ -3,13 +3,16 @@ package com.jmgo.n3control;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -41,6 +44,7 @@ public final class ControlEngine {
 
     private volatile ConfigStore.Config config;
     private ConfigStore.RollbackState rollback;
+    private final ConfigStore.KeystoneSnapshot keystoneSnap;
 
     private Thread worker;
     private volatile boolean running = false;
@@ -52,13 +56,13 @@ public final class ControlEngine {
     // Calibration state (multi-shade & multi-color full-screen bounce calibration)
     private volatile boolean calibrating = false;
     private volatile boolean calibCancelled = false;
-    private volatile String calibrationStep = "";
+    private volatile int calibrationStage;
     private volatile int calibrationColorInt = Color.rgb(16, 16, 16);
     private volatile String calibrationColorHex = "#101010";
 
     // Live telemetry
     private final ArrayDeque<Double> luxWindow = new ArrayDeque<>();
-    private final ArrayDeque<String> eventLog = new ArrayDeque<>();
+    private final ArrayDeque<JSONObject> eventLog = new ArrayDeque<>();
     private volatile JSONObject latestStatus = new JSONObject();
     private volatile double latestEffectiveLux = -1.0;
 
@@ -75,12 +79,18 @@ public final class ControlEngine {
     private volatile long quickPreviewExpiresMs = 0L;
     private volatile Integer manualPsOverrideLevel = null;
 
+    // Automatic 4-corner keystone & digital zoom save/restore across Ultra-low Latency (mode 2)
+    private Integer lastObservedLowLatency = null;
+    private volatile long keystoneRestoreBusyUntilMs = 0L;
+    private volatile int keystoneRestoreToken = 0;
+
     private ControlEngine(Context ctx) {
         this.ctx = ctx;
         this.store = new ConfigStore(ctx);
         this.config = store.loadConfig();
         this.rollback = store.loadRollback();
-        logEvent("Сервис JMGO N3 Control запущен");
+        this.keystoneSnap = store.loadKeystoneSnapshot();
+        logEvent("log_service_started");
     }
 
     public synchronized void start() {
@@ -112,8 +122,8 @@ public final class ControlEngine {
         return calibrating;
     }
 
-    public String getCalibrationStep() {
-        return calibrationStep;
+    public int getCalibrationStage() {
+        return calibrationStage;
     }
 
     public int getCalibrationColorInt() {
@@ -125,14 +135,15 @@ public final class ControlEngine {
         try {
             JSONObject out = new JSONObject(snap.toString());
             out.put("calibrating", calibrating);
-            out.put("calibrationStep", calibrationStep);
+            out.put("calibrationStage", calibrationStage);
             out.put("calibrationColor", calibrationColorHex);
             Integer qp = quickPreviewBrightness;
             out.put("quickPreviewBrightness", qp != null ? qp : JSONObject.NULL);
             out.put("config", ConfigStore.toJson(config));
+            out.put("systemLanguage", LocaleHelper.systemLanguage());
             synchronized (eventLog) {
                 JSONArray logs = new JSONArray();
-                for (String s : eventLog) logs.put(s);
+                for (JSONObject event : eventLog) logs.put(event);
                 out.put("logs", logs);
             }
             return out;
@@ -144,12 +155,13 @@ public final class ControlEngine {
     public synchronized ConfigStore.Config updateConfig(JSONObject json) {
         boolean prevLan = config.lanAccessEnabled;
         config = store.updateFromJson(json);
+        if (json.length() == 1 && json.has("language")) return config;
         forceImmediateEval = true;
         lastRampStepMs = 0L;
         if (prevLan != config.lanAccessEnabled) {
-            logEvent("Веб-доступ по локальной сети: " + (config.lanAccessEnabled ? "ВКЛ." : "ВЫКЛ. (только на проекторе)"));
+            logEvent(config.lanAccessEnabled ? "log_lan_enabled" : "log_lan_disabled");
         } else {
-            logEvent("Конфигурация обновлена");
+            logEvent("log_config_updated");
         }
         notifyAll();
         return config;
@@ -171,9 +183,7 @@ public final class ControlEngine {
         currentAutoBaseLevel = Math.max(1, Math.min(10, desiredLevel));
         forceImmediateEval = true;
         lastRampStepMs = 0L;
-        logEvent(String.format(Locale.ROOT,
-                "Кривая пересчитана под текущий свет %.1f lx → %d/10 (ручные точки сохранены)",
-                luxToUse, currentAutoBaseLevel));
+        logEvent("log_curve_recalculated", luxToUse, currentAutoBaseLevel);
         notifyAll();
         return config;
     }
@@ -242,7 +252,7 @@ public final class ControlEngine {
         }
         forceImmediateEval = true;
         lastRampStepMs = 0L;
-        logEvent("Автояркость: " + (enabled ? "ВКЛ." : "ВЫКЛ."));
+        logEvent(enabled ? "log_auto_enabled" : "log_auto_disabled");
         notifyAll();
         return config;
     }
@@ -256,7 +266,7 @@ public final class ControlEngine {
         if (cfg.autoBrightnessEnabled) {
             quickPreviewBrightness = clamped;
             quickPreviewExpiresMs = SystemClock.elapsedRealtime() + 30_000L;
-            logEvent("Быстрая шторка: предпросмотр яркости " + clamped + "/10");
+            logEvent("log_brightness_preview", clamped);
         } else {
             quickPreviewBrightness = null;
             quickPreviewExpiresMs = 0L;
@@ -267,7 +277,7 @@ public final class ControlEngine {
                 rollback.gtvManualBrightness = clamped;
                 store.saveRollback(rollback);
             }
-            logEvent("Быстрая шторка: ручная яркость " + clamped + "/10");
+            logEvent("log_manual_brightness", clamped);
         }
         forceImmediateEval = true;
         lastRampStepMs = SystemClock.elapsedRealtime();
@@ -333,16 +343,108 @@ public final class ControlEngine {
             else rollback.gtvSdrPictureMode = modeId;
             store.saveRollback(rollback);
         }
-        logEvent("Быстрая шторка: режим картинки → " + JmgoBridge.pictureModeLabel(modeId, true));
+        logEvent("log_picture_mode", modeId);
         forceImmediateEval = true;
         notifyAll();
         return modeId;
     }
 
+    private synchronized void snapshotLiveGeometryIfActive() {
+        int[] trap = bridge.getTrapezoidCorrection();
+        int[] zoom = bridge.getZoomAndMove();
+        if (trap == null) return;
+        boolean changed = !Arrays.equals(keystoneSnap.trapezoid, trap)
+                || (zoom != null && !Arrays.equals(keystoneSnap.zoomMove, zoom));
+        keystoneSnap.trapezoid = trap;
+        if (zoom != null) keystoneSnap.zoomMove = zoom;
+        if (changed) {
+            store.saveKeystoneSnapshot(keystoneSnap);
+        }
+    }
+
+    private synchronized boolean applyLowLatencyWithKeystoneGuard(int targetMode) {
+        int curLl = bridge.getLowLatencyMode();
+        if (targetMode == 2) {
+            keystoneRestoreToken++;
+            keystoneRestoreBusyUntilMs = 0L;
+            if (curLl != 2 && !keystoneSnap.ultraActive) {
+                int[] trap = bridge.getTrapezoidCorrection();
+                int[] zoom = bridge.getZoomAndMove();
+                if (trap != null) keystoneSnap.trapezoid = trap;
+                if (zoom != null) keystoneSnap.zoomMove = zoom;
+                keystoneSnap.ultraActive = true;
+                store.saveKeystoneSnapshot(keystoneSnap);
+                if (!JmgoBridge.isFlatTrapezoid(keystoneSnap.trapezoid)
+                        || !JmgoBridge.isDefaultZoom(keystoneSnap.zoomMove)) {
+                    Log.i("N3Control", "Saved keystone & zoom before entering Ultra-low Latency");
+                }
+            }
+            boolean ok = bridge.setLowLatencyMode(2);
+            if (ok) lastObservedLowLatency = 2;
+            return ok;
+        }
+
+        boolean wasUltra = (curLl == 2) || keystoneSnap.ultraActive;
+        boolean ok = bridge.setLowLatencyMode(targetMode);
+        if (ok) lastObservedLowLatency = targetMode;
+        if (wasUltra) {
+            scheduleKeystoneRestore();
+        }
+        return ok;
+    }
+
+    private synchronized void scheduleKeystoneRestore() {
+        final int[] trap = keystoneSnap.trapezoid != null ? keystoneSnap.trapezoid.clone() : null;
+        final int[] zoom = keystoneSnap.zoomMove != null ? keystoneSnap.zoomMove.clone() : null;
+        final boolean needTrap = trap != null && !JmgoBridge.isFlatTrapezoid(trap);
+        final boolean needZoom = zoom != null && !JmgoBridge.isDefaultZoom(zoom);
+        if (!needTrap && !needZoom) {
+            if (keystoneSnap.ultraActive) {
+                keystoneSnap.ultraActive = false;
+                store.saveKeystoneSnapshot(keystoneSnap);
+            }
+            return;
+        }
+
+        final int token = ++keystoneRestoreToken;
+        keystoneRestoreBusyUntilMs = SystemClock.elapsedRealtime() + 3400L;
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(650L);
+                if (token != keystoneRestoreToken) return;
+                bridge.ensureBound(ctx);
+                if (bridge.getLowLatencyMode() == 2) return;
+                if (needTrap) bridge.setTrapezoidCorrection(trap);
+                if (needZoom) bridge.setZoomAndMove(zoom);
+
+                // Re-apply once DLP hardware bypass finishes re-enabling (~1.8s after exiting mode 2)
+                Thread.sleep(1750L);
+                if (token != keystoneRestoreToken) return;
+                bridge.ensureBound(ctx);
+                if (bridge.getLowLatencyMode() == 2) return;
+                if (needTrap) bridge.setTrapezoidCorrection(trap);
+                if (needZoom) bridge.setZoomAndMove(zoom);
+
+                synchronized (ControlEngine.this) {
+                    if (token == keystoneRestoreToken) {
+                        keystoneSnap.ultraActive = false;
+                        store.saveKeystoneSnapshot(keystoneSnap);
+                        keystoneRestoreBusyUntilMs = SystemClock.elapsedRealtime() + 600L;
+                        Log.i("N3Control", "Restored saved keystone & zoom after leaving Ultra-low Latency");
+                    }
+                }
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } catch (Throwable ignored) {}
+        }, "jmgo-keystone-restore");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public synchronized int setQuickLowLatencyMode(int mode) {
-        int clamped = (mode == 1) ? 1 : 0;
+        int clamped = Math.max(0, Math.min(2, mode));
         bridge.ensureBound(ctx);
-        bridge.setLowLatencyMode(clamped);
+        applyLowLatencyWithKeystoneGuard(clamped);
 
         ConfigStore.Config cfg = this.config;
         boolean psActive = computePsActiveNow(cfg);
@@ -356,7 +458,7 @@ public final class ControlEngine {
             rollback.gtvLowLatency = clamped;
             store.saveRollback(rollback);
         }
-        logEvent("Быстрая шторка: игровой отклик → " + (clamped == 1 ? "14 мс (ВКЛ)" : "ВЫКЛ"));
+        logEvent("log_latency_mode", clamped);
         forceImmediateEval = true;
         notifyAll();
         return clamped;
@@ -365,10 +467,10 @@ public final class ControlEngine {
     public synchronized void setSimulateSource(String mode) {
         if ("ps5".equals(mode) || "gtv".equals(mode)) {
             simulateSource = mode;
-            logEvent("Режим теста источника: " + ("ps5".equals(mode) ? "PlayStation (принудительно)" : "Google TV (принудительно)"));
+            logEvent("ps5".equals(mode) ? "log_simulate_ps5" : "log_simulate_gtv");
         } else {
             simulateSource = "auto";
-            logEvent("Режим теста источника: Авто");
+            logEvent("log_simulate_auto");
         }
         forceImmediateEval = true;
         notifyAll();
@@ -378,7 +480,7 @@ public final class ControlEngine {
         if (calibrating) return false;
         calibrating = true;
         calibCancelled = false;
-        setCalibStage("Шаг 1/5: Тёмный базовый экран (1/10)…", "#101010", Color.rgb(16, 16, 16));
+        setCalibStage(1, "#101010", Color.rgb(16, 16, 16));
         CalibrationActivity.launch(ctx);
         Thread t = new Thread(this::runCalibration, "jmgo-als-calib");
         t.setDaemon(true);
@@ -392,10 +494,10 @@ public final class ControlEngine {
         }
     }
 
-    private void setCalibStage(String step, String hex, int colorInt) {
-        this.calibrationStep = step;
+    private void setCalibStage(int stage, String hex, int colorInt) {
         this.calibrationColorHex = hex;
         this.calibrationColorInt = colorInt;
+        this.calibrationStage = stage;
     }
 
     private boolean sleepCancelable(long durationMs) throws InterruptedException {
@@ -423,34 +525,34 @@ public final class ControlEngine {
     }
 
     private void runCalibration() {
-        logEvent("Старт полноэкранной калибровки засветки (оттенки серого, RGB-цвета и 100% белый)…");
+        logEvent("log_calibration_started");
         Integer origLevel = bridge.getBrightnessLevel();
         try {
             // Stage 1: Dark neutral screen at 1/10 -> baseline ambient room light
-            setCalibStage("Шаг 1/5: Тёмный фон (1/10)…", "#101010", Color.rgb(16, 16, 16));
+            setCalibStage(1, "#101010", Color.rgb(16, 16, 16));
             bridge.setBrightnessLevel(1);
-            if (!sleepCancelable(2900L)) throw new InterruptedException("Отменено пользователем");
+            if (!sleepCancelable(2900L)) throw new InterruptedException();
             double baseLux = sampleStageLux(3);
 
             // Stage 2: 50% Mid-Gray at 10/10
-            setCalibStage("Шаг 2/5: Серый 50% (10/10)…", "#808080", Color.rgb(128, 128, 128));
+            setCalibStage(2, "#808080", Color.rgb(128, 128, 128));
             bridge.setBrightnessLevel(10);
-            if (!sleepCancelable(2700L)) throw new InterruptedException("Отменено пользователем");
+            if (!sleepCancelable(2700L)) throw new InterruptedException();
             double grayLux = sampleStageLux(3);
 
             // Stage 3: Warm Red-Amber color field at 10/10
-            setCalibStage("Шаг 3/5: Тёплый цвет (10/10)…", "#E05A2B", Color.rgb(224, 90, 43));
-            if (!sleepCancelable(2200L)) throw new InterruptedException("Отменено пользователем");
+            setCalibStage(3, "#E05A2B", Color.rgb(224, 90, 43));
+            if (!sleepCancelable(2200L)) throw new InterruptedException();
             double warmLux = sampleStageLux(3);
 
             // Stage 4: Cool Cyan-Green color field at 10/10
-            setCalibStage("Шаг 4/5: Холодный цвет (10/10)…", "#1496C8", Color.rgb(20, 150, 200));
-            if (!sleepCancelable(2200L)) throw new InterruptedException("Отменено пользователем");
+            setCalibStage(4, "#1496C8", Color.rgb(20, 150, 200));
+            if (!sleepCancelable(2200L)) throw new InterruptedException();
             double coolLux = sampleStageLux(3);
 
             // Stage 5: 100% Pure White screen at 10/10 (peak self-reflection)
-            setCalibStage("Шаг 5/5: 100% Белый экран (10/10)…", "#FFFFFF", Color.rgb(255, 255, 255));
-            if (!sleepCancelable(2700L)) throw new InterruptedException("Отменено пользователем");
+            setCalibStage(5, "#FFFFFF", Color.rgb(255, 255, 255));
+            if (!sleepCancelable(2700L)) throw new InterruptedException();
             double whiteLux = sampleStageLux(3);
 
             if (origLevel != null) {
@@ -473,27 +575,40 @@ public final class ControlEngine {
                     forceImmediateEval = true;
                     notifyAll();
                 }
-                logEvent(String.format(Locale.ROOT,
-                        "Калибровка завершена: база=%.1f lx | серый=+%.1f, цвета=+%.1f, белый 100%%=+%.1f lx → поправка %.1f lx",
-                        baseLux, grayDiff, colorDiff, whiteDiff, weighted));
+                logEvent("log_calibration_finished", baseLux, grayDiff, colorDiff, whiteDiff, weighted);
             } else {
-                logEvent("Ошибка калибровки: датчик света не ответил");
+                logEvent("log_calibration_sensor_error");
             }
         } catch (Throwable e) {
             if (origLevel != null) bridge.setBrightnessLevel(origLevel);
-            logEvent(calibCancelled ? "Калибровка отменена — яркость восстановлена" : ("Калибровка прервана: " + e.getMessage()));
+            if (calibCancelled) {
+                logEvent("log_calibration_cancelled");
+            } else {
+                logEvent("log_calibration_interrupted", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            }
         } finally {
-            calibrationStep = "";
+            calibrationStage = 0;
             calibrationColorHex = "#101010";
             calibrating = false;
             synchronized (this) { notifyAll(); }
         }
     }
 
-    private void logEvent(String msg) {
+    private void logEvent(String key, Object... args) {
         String ts = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
+        JSONObject event = new JSONObject();
+        try {
+            JSONArray values = new JSONArray();
+            for (Object arg : args) values.put(arg);
+            event.put("t", ts);
+            event.put("k", key);
+            event.put("a", values);
+        } catch (JSONException e) {
+            Log.e("N3Control", "Could not encode event " + key, e);
+            return;
+        }
         synchronized (eventLog) {
-            eventLog.addFirst(ts + " · " + msg);
+            eventLog.addFirst(event);
             while (eventLog.size() > 40) eventLog.removeLast();
         }
     }
@@ -523,7 +638,7 @@ public final class ControlEngine {
             if (!wasAsleep) {
                 wasAsleep = true;
                 luxWindow.clear();
-                logEvent("Проектор перешёл в спящий режим — опрос на паузе");
+                logEvent("log_projector_sleep");
             }
             JSONObject st = new JSONObject();
             st.put("asleep", true);
@@ -536,16 +651,10 @@ public final class ControlEngine {
             wasAsleep = false;
             awakeSinceMs = nowElapsed;
             forceImmediateEval = true;
-            logEvent("Проектор проснулся — ожидание готовности оптики");
+            logEvent("log_projector_wake");
         }
 
-        if (calibrating) {
-            JSONObject st = new JSONObject(latestStatus.toString());
-            st.put("calibrating", true);
-            st.put("calibrationStep", calibrationStep);
-            latestStatus = st;
-            return;
-        }
+        if (calibrating) return;
 
         boolean inWakeGrace = (nowElapsed - awakeSinceMs) < WAKE_GRACE_MS;
         bridge.ensureBound(ctx);
@@ -604,6 +713,27 @@ public final class ControlEngine {
 
         // 3. Handle Google TV <-> PlayStation profile transitions before brightness write
         if (!inWakeGrace) {
+            if (curLl >= 0) {
+                if (curLl == 2) {
+                    keystoneRestoreToken++;
+                    keystoneRestoreBusyUntilMs = 0L;
+                    if (!keystoneSnap.ultraActive) {
+                        keystoneSnap.ultraActive = true;
+                        store.saveKeystoneSnapshot(keystoneSnap);
+                        if (!JmgoBridge.isFlatTrapezoid(keystoneSnap.trapezoid)
+                                || !JmgoBridge.isDefaultZoom(keystoneSnap.zoomMove)) {
+                            Log.i("N3Control", "Locked keystone & zoom snapshot on external Ultra-low Latency entry");
+                        }
+                    }
+                } else if (((lastObservedLowLatency != null && lastObservedLowLatency == 2) || keystoneSnap.ultraActive)
+                        && nowElapsed >= keystoneRestoreBusyUntilMs) {
+                    scheduleKeystoneRestore();
+                } else if (!keystoneSnap.ultraActive && nowElapsed >= keystoneRestoreBusyUntilMs) {
+                    snapshotLiveGeometryIfActive();
+                }
+                lastObservedLowLatency = curLl;
+            }
+
             handleSourceProfile(cfg, psActiveNow, curPm, curLl, hwBrt, nowElapsed);
             // Refresh after potential profile switch
             curPm = bridge.getPictureMode(ctx);
@@ -663,11 +793,8 @@ public final class ControlEngine {
             } else if (hwBrt != targetFinalLevel) {
                 if (sourceJustSwitched || activePreview != null || cfg.rampStepSeconds <= 0) {
                     if (bridge.setBrightnessLevel(targetFinalLevel)) {
-                        logEvent(String.format(Locale.ROOT,
-                                "Яркость %d → %d/10 (база %d%s, свет %.1f lx)",
-                                hwBrt, targetFinalLevel, baseLevel,
-                                appliedOffset != 0 ? (appliedOffset > 0 ? " +" + appliedOffset + " PS" : " " + appliedOffset + " PS") : "",
-                                Math.max(0.0, smoothedLux)));
+                        logEvent("log_brightness_changed", hwBrt, targetFinalLevel, baseLevel,
+                                appliedOffset, Math.max(0.0, smoothedLux));
                         hwBrt = targetFinalLevel;
                         lastRampStepMs = nowElapsed;
                     }
@@ -676,9 +803,8 @@ public final class ControlEngine {
                     if ((nowElapsed - lastRampStepMs) >= stepIntervalMs) {
                         int nextStep = hwBrt + (targetFinalLevel > hwBrt ? 1 : -1);
                         if (bridge.setBrightnessLevel(nextStep)) {
-                            logEvent(String.format(Locale.ROOT,
-                                    "Плавный шаг яркости: %d → %d/10 (цель %d/10, свет %.1f lx)",
-                                    hwBrt, nextStep, targetFinalLevel, Math.max(0.0, smoothedLux)));
+                            logEvent("log_brightness_ramp", hwBrt, nextStep, targetFinalLevel,
+                                    Math.max(0.0, smoothedLux));
                             hwBrt = nextStep;
                             lastRampStepMs = nowElapsed;
                         }
@@ -712,16 +838,17 @@ public final class ControlEngine {
         st.put("hdmiSignal", hdmiSignal);
 
         st.put("pictureMode", curPm);
-        st.put("pictureModeLabelRu", JmgoBridge.pictureModeLabel(curPm, true));
-        st.put("pictureModeLabelEn", JmgoBridge.pictureModeLabel(curPm, false));
+        st.put("pictureModePreset", JmgoBridge.pictureModeKey(curPm));
         st.put("isHdr", JmgoBridge.isHdrPictureMode(curPm));
         st.put("lowLatencyMode", curLl);
+        int[] liveTrap = bridge.getTrapezoidCorrection();
+        st.put("keystoneTrapezoid", liveTrap != null ? Arrays.toString(liveTrap) : JSONObject.NULL);
+        st.put("savedKeystoneTrapezoid", keystoneSnap.trapezoid != null ? Arrays.toString(keystoneSnap.trapezoid) : JSONObject.NULL);
 
         JSONObject rb = new JSONObject();
         rb.put("active", rollback.active);
         rb.put("gtvSdrPictureMode", rollback.gtvSdrPictureMode);
-        rb.put("gtvSdrLabelRu", JmgoBridge.pictureModeLabel(rollback.gtvSdrPictureMode, true));
-        rb.put("gtvSdrLabelEn", JmgoBridge.pictureModeLabel(rollback.gtvSdrPictureMode, false));
+        rb.put("gtvSdrPicturePreset", JmgoBridge.pictureModeKey(rollback.gtvSdrPictureMode));
         rb.put("gtvHdrPictureMode", rollback.gtvHdrPictureMode);
         rb.put("gtvLowLatency", rollback.gtvLowLatency);
         rb.put("gtvManualBrightness", rollback.gtvManualBrightness);
@@ -755,9 +882,7 @@ public final class ControlEngine {
                 rollback.active = true;
                 store.saveRollback(rollback);
                 forceImmediateEval = true;
-                logEvent("Переход на PlayStation (HDMI): сохранены настройки Google TV ("
-                        + JmgoBridge.pictureModeLabel(rollback.gtvSdrPictureMode, true)
-                        + ", LowLatency=" + rollback.gtvLowLatency + ")");
+                logEvent("log_ps_entered", rollback.gtvSdrPictureMode, rollback.gtvLowLatency);
             }
 
             // Keep target Picture Mode synchronized with SDR vs HDR10 signal on PS5
@@ -766,14 +891,13 @@ public final class ControlEngine {
                 int wantPm = JmgoBridge.presetToModeId(cfg.psPicturePreset, isHdr);
                 if (wantPm >= 0 && curPm != wantPm) {
                     boolean ok = bridge.setPictureMode(ctx, wantPm);
-                    logEvent("PS профиль → Режим изображения: "
-                            + JmgoBridge.pictureModeLabel(wantPm, true) + (ok ? "" : " (нет прав WRITE_SECURE_SETTINGS)"));
+                    logEvent(ok ? "log_ps_picture_mode" : "log_ps_picture_permission", wantPm);
                 }
             }
 
             if (cfg.psLowLatencyMode >= 0 && curLl != cfg.psLowLatencyMode) {
-                boolean ok = bridge.setLowLatencyMode(cfg.psLowLatencyMode);
-                logEvent("PS профиль → Low Latency = " + cfg.psLowLatencyMode + (ok ? "" : " (ошибка вызова)"));
+                boolean ok = applyLowLatencyWithKeystoneGuard(cfg.psLowLatencyMode);
+                logEvent(ok ? "log_ps_latency" : "log_ps_latency_error", cfg.psLowLatencyMode);
             }
         } else {
             if (rollback.active) {
@@ -784,7 +908,7 @@ public final class ControlEngine {
                 gtvReturnedAtMs = nowElapsed;
                 forceImmediateEval = true;
 
-                bridge.setLowLatencyMode(rollback.gtvLowLatency);
+                applyLowLatencyWithKeystoneGuard(rollback.gtvLowLatency);
                 int livePm = bridge.getPictureMode(ctx);
                 int restorePm = JmgoBridge.isHdrPictureMode(livePm)
                         ? rollback.gtvHdrPictureMode
@@ -796,9 +920,7 @@ public final class ControlEngine {
                     bridge.setBrightnessLevel(rollback.gtvManualBrightness);
                 }
 
-                logEvent("Возврат в Google TV → откат: "
-                        + JmgoBridge.pictureModeLabel(restorePm, true)
-                        + ", LowLatency=" + rollback.gtvLowLatency);
+                logEvent("log_gtv_restored", restorePm, rollback.gtvLowLatency);
             } else if ((nowElapsed - gtvReturnedAtMs) < 4500L) {
                 // Re-assert rollback during HDMI teardown window if MediaTek delayed resetting PQ
                 boolean isHdr = JmgoBridge.isHdrPictureMode(curPm);
@@ -807,7 +929,7 @@ public final class ControlEngine {
                     bridge.setPictureMode(ctx, wantPm);
                 }
                 if (curLl >= 0 && curLl != rollback.gtvLowLatency) {
-                    bridge.setLowLatencyMode(rollback.gtvLowLatency);
+                    applyLowLatencyWithKeystoneGuard(rollback.gtvLowLatency);
                 }
             } else {
                 // Continuously track user's preferred Google TV settings while watching Google TV

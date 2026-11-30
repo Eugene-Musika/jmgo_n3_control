@@ -44,11 +44,14 @@ Use this verified hardware and firmware reference instead of pulling or reverse-
 - **Transactions**:
   - `tx 1` (`SET`): `writeInt(idx)`, `writeInt(val)` → `readInt()`
   - `tx 2` (`GET`): `writeInt(idx)` → `readInt()`
+  - `tx 5` (`SET_ARRAY`): `writeInt(idx)`, `writeIntArray(values)` → `readInt()`
   - `tx 6` (`GET_ARRAY`): `writeInt(idx)` → `createIntArray()`
 - **Key indices**:
   - `0x200` (`IDX_BRIGHTNESS`): `0..100` mapped to discrete D65-calibrated levels `1..10` via `pct = round((level - 1) * 100f / 9f)`.
   - `0x64` (`IDX_BRIGHTNESS_MODE`): `14` (or `-1`) = Normal calibrated mode, `15` = Brightness Boost / Overlap (`R1023 G1023 B1023`, green tint + hardcoded 100% minimum fan speed in `FAN_PID_CONTROL_CONFIG`), `22` = Factory white screen. Never set mode `15`; cap normal brightness at `10/10` (`R1023 G890 B880`, whisper-quiet fan).
   - `0x6d` (`IDX_BRIGHTNESS_RGB`): `[R, G, B, C]` DAC values (`5/10`=`R590 G540 B560`, `7/10`=`R742 G676 B686`, `9/10`=`R891 G821 B815`, `10/10`=`R1023 G890 B880`).
+  - `0xa8` (`IDX_TRAPEZOID_COORD`): `int[8]` 4-corner trapezoid coordinates (`FocusKeystonePolicy.getTrapezoidCorrection` / `setTrapezoidCorrectionExt`, flat default `[0, 0, 3840, 0, 0, 2160, 3840, 2160]`).
+  - `0xf9` (`IDX_ZOOM_AND_MOVE`): `int[6]` digital zoom & shift (`ZoomAndMovePolicy.loadZoomAndMoveDate` / `setZoomAndMoveDate`, default `[100, 0, 0, *, 0, 0]`; always apply `0xa8` trapezoid before `0xf9` zoom).
 - **Normalized Lumen Output Curve (`configs-K970AN-hw-16.xml`, levels `1..10`)**:
   `{ 0.307, 0.387, 0.461, 0.532, 0.620, 0.687, 0.770, 0.841, 0.920, 1.000 }`
 
@@ -60,10 +63,10 @@ Use this verified hardware and firmware reference instead of pulling or reverse-
 - **Function IDs**:
   - **Low Latency (Game Mode)**:
     - Read: `get(0x40f, -1)`
-    - Write: `set(0x27, mode, 0)` where `0` = Off, **`1` = Low Latency (~14 ms, preserves keystone correction!)**, `2` = Ultra-low Latency (disables keystone).
+    - Write: `set(0x27, mode, 0)` where `0` = Off, **`1` = Low Latency (~14 ms, preserves keystone correction!)**, `2` = Ultra-low Latency (stock `LowLatencyControl` wipes `0xa8` trapezoid & `0xf9` zoom without saving them; when exiting `2` → `1`/`0`, re-apply saved `0xa8` then `0xf9` both at `~650 ms` and `~2400 ms` after `DlpDisplayPolicy` finishes its `~1.8 s` hardware bypass reset).
   - **Input Source**:
     - Read: `get(0x3ea, 0)` → `0` = Google TV internal, `1` = HDMI 1, `4` = HDMI 2 (eARC / PS5).
-    - Combine with `UsageStatsManager` foreground package detection (`com.google.android.tv.inputplayer` or `com.mediatek.tvinput` = active HDMI player; ignore transient overlays `com.android.tv.settings`, `com.android.systemui`, `com.jmgo.*`, `com.jmgo.n3control`).
+    - Combine with `UsageStatsManager` foreground package/class detection (`com.google.android.tv.inputplayer` or `com.mediatek.tvinput` = active HDMI player; ignore transient overlays `com.android.tv.settings`, `com.android.systemui`, `com.jmgo.*`, `dev.vodik7.tvquickactions*`, and overlay classes `QuickPanelActivity` / `CalibrationActivity` in `com.jmgo.n3control`).
   - **Picture Mode (`K970AN` SDR vs HDR10 IDs)**:
     - Read via `Settings.Global.getInt(cr, "picture_mode", -1)` (fallback `get(0x3f6, -1)`).
     - Write **both** `Settings.Global.putInt(cr, "picture_mode", id)` and `set(0x0e, id, 1)`:
@@ -98,6 +101,7 @@ adb shell dumpsys deviceidle whitelist +com.jmgo.n3control
 ```
 
 ### Live HTTP API (`:8788`)
+- For HTTP tests, allocate a temporary host port with `adb -s <serial> forward tcp:0 tcp:8788`. Before requests that change state, use `adb forward --list` to confirm that the allocated port still maps to the expected serial and `tcp:8788`. If it does not, stop. Remove only the test's own verified mapping with `adb -s <serial> forward --remove tcp:<port>` when finished.
 - `GET /api/status` — Live sensor, brightness, ramping state, active source, picture mode, rollback state, config, and event log.
 - `POST /api/config` — Partial or full JSON config patch (saves to `SharedPreferences` and hot-rebinds `:8788` if `lanAccessEnabled` changed).
 - `POST /api/recalculate-curve` — `{"desiredLevel": 6}` (optional `"lux": 11.5`): pins manual checkpoint and recalculates all `manual: false` checkpoints.

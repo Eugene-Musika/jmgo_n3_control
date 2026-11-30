@@ -49,11 +49,27 @@ public final class CalibrationActivity extends Activity {
             int r = Color.red(bg), g = Color.green(bg), b = Color.blue(bg);
             int lum = (r * 299 + g * 587 + b * 114) / 1000;
             caption.setTextColor(lum > 140 ? Color.argb(120, 15, 23, 42) : Color.argb(120, 226, 232, 240));
-            caption.setText(eng.getCalibrationStep() + "  ·  [Назад — отмена]");
+            caption.setText(getString(R.string.calibration_caption, stageLabel(eng.getCalibrationStage())));
 
             handler.postDelayed(this, 200L);
         }
     };
+
+    private String stageLabel(int stage) {
+        switch (stage) {
+            case 1: return getString(R.string.calibration_stage_1);
+            case 2: return getString(R.string.calibration_stage_2);
+            case 3: return getString(R.string.calibration_stage_3);
+            case 4: return getString(R.string.calibration_stage_4);
+            case 5: return getString(R.string.calibration_stage_5);
+            default: return getString(R.string.calibration_in_progress);
+        }
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleHelper.wrap(base));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

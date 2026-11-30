@@ -1,8 +1,12 @@
 package com.jmgo.n3control;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -12,6 +16,7 @@ import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -28,22 +33,29 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Translucent right-docked native TV Quick Settings sidebar (Variant B).
- * Can be bound directly in tvQuickActions Free as an exported Activity without adding
- * a second icon to Google TV Home or interrupting PlayStation HDMI audio/profile state.
+ * Narrow translucent right-docked native TV Quick Settings sidebar styled after
+ * JMGO's native PictureActivity ("Изображение") and Google TV's Quick Settings panel.
  */
 public final class QuickPanelActivity extends Activity {
-    private static final int COLOR_CARD_BG = Color.argb(238, 15, 23, 42);       // #EE0F172A
-    private static final int COLOR_CARD_BORDER = Color.argb(72, 148, 163, 184); // subtle slate border
-    private static final int COLOR_ROW_BG = Color.argb(210, 30, 41, 59);        // #D21E293B
-    private static final int COLOR_ROW_FOCUSED_BG = Color.argb(245, 30, 58, 95);// #F51E3A5F
-    private static final int COLOR_FOCUS_RING = Color.rgb(56, 189, 248);        // #38BDF8
-    private static final int COLOR_ROW_BORDER = Color.argb(60, 148, 163, 184);
-    private static final int COLOR_TEXT_PRIMARY = Color.rgb(248, 250, 252);     // #F8FAFC
-    private static final int COLOR_TEXT_SECONDARY = Color.rgb(148, 163, 184);   // #94A3B8
-    private static final int COLOR_ACCENT_SKY = Color.rgb(56, 189, 248);        // #38BDF8
-    private static final int COLOR_ACCENT_GREEN = Color.rgb(16, 185, 129);      // #10B981
-    private static final int COLOR_ACCENT_AMBER = Color.rgb(251, 191, 36);      // #FBBF24
+    // JMGO / Google TV neutral charcoal glass & solid-light focus inversion palette
+    private static final int COLOR_PANEL_BG = Color.argb(236, 35, 37, 42);        // #EC23252A
+    private static final int COLOR_PANEL_EDGE = Color.argb(34, 255, 255, 255);    // subtle hairline
+    private static final int COLOR_ROW_BG = Color.argb(198, 52, 54, 60);          // #C634363C
+    private static final int COLOR_ROW_FOCUSED_BG = Color.rgb(241, 243, 246);     // #F1F3F6 solid light pill
+
+    private static final int COLOR_TEXT_LIGHT = Color.rgb(232, 234, 237);         // #E8EAED
+    private static final int COLOR_TEXT_MUTED = Color.rgb(154, 160, 166);         // #9AA0A6
+    private static final int COLOR_TEXT_DARK = Color.rgb(31, 31, 31);             // #1F1F1F (focused)
+    private static final int COLOR_TEXT_DARK_MUTED = Color.rgb(74, 77, 82);       // #4A4D52 (focused)
+
+    private static final int COLOR_JMGO_BLUE = Color.rgb(88, 151, 251);           // #5897FB (unfocused value/slider)
+    private static final int COLOR_JMGO_BLUE_FOCUSED = Color.rgb(37, 99, 235);    // #2563EB (focused value/slider)
+    private static final int COLOR_OK_DARK = Color.rgb(52, 211, 153);             // #34D399
+    private static final int COLOR_OK_LIGHT = Color.rgb(4, 120, 87);              // #047857
+    private static final int COLOR_WARN_DARK = Color.rgb(251, 191, 36);           // #FBBF24
+    private static final int COLOR_WARN_LIGHT = Color.rgb(180, 83, 9);            // #B45309
+
+    private static final Typeface TF_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ControlEngine engine;
@@ -52,25 +64,48 @@ public final class QuickPanelActivity extends Activity {
     private long createdAtMs = 0L;
     private long pinFeedbackUntilMs = 0L;
 
-    // UI references
+    // Header views
     private TextView clockView;
     private TextView telemetryView;
-    private TextView autoBadgeView;
-    private TextView brtHintView;
+
+    // Row containers & subviews
+    private LinearLayout autoRow;
+    private TextView autoLabelView;
+    private SwitchPillView autoSwitchView;
+
+    private LinearLayout brtRow;
+    private TextView brtTitleView;
     private TextView brtValueView;
-    private View[] brtBars;
+    private LaserSliderView brtSliderView;
+
+    private LinearLayout pinRow;
     private TextView pinTitleView;
     private TextView pinSubView;
-    private TextView pmRangeBadgeView;
-    private TextView pmValueView;
-    private TextView llOffBadge;
-    private TextView llOnBadge;
 
-    // Cached state for quick D-pad stepping
+    private LinearLayout pmRow;
+    private TextView pmTitleView;
+    private TextView pmRangeView;
+    private TextView pmPrevView;
+    private TextView pmValueView;
+    private TextView pmNextView;
+
+    private LinearLayout llRow;
+    private TextView llTitleView;
+    private TextView llHintView;
+    private TextView llPrevView;
+    private TextView llValueView;
+    private TextView llNextView;
+
+    private LinearLayout fullAppRow;
+    private TextView fullAppTextView;
+    private TextView fullAppChevronView;
+
+    // Cached UI state
     private int displayedBrightness = 6;
     private String currentPresetSlug = "standard";
     private boolean currentAutoEnabled = true;
     private int currentLowLatency = 0;
+    private boolean previewActive = false;
 
     private final Runnable refreshRunnable = new Runnable() {
         @Override
@@ -80,6 +115,11 @@ public final class QuickPanelActivity extends Activity {
             handler.postDelayed(this, 1000L);
         }
     };
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleHelper.wrap(base));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -95,7 +135,7 @@ public final class QuickPanelActivity extends Activity {
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.MATCH_PARENT;
             lp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-            lp.dimAmount = 0.32f;
+            lp.dimAmount = 0.20f;
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -103,8 +143,7 @@ public final class QuickPanelActivity extends Activity {
         ControlService.ensureStarted(this);
         engine = ControlEngine.get(this);
 
-        View content = buildLayout();
-        setContentView(content);
+        setContentView(buildLayout());
         refreshUiFromEngine();
     }
 
@@ -112,7 +151,6 @@ public final class QuickPanelActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        // Repeating the mapped tvQuickActions shortcut while the side panel is visible closes it
         if (panelVisible && (SystemClock.elapsedRealtime() - createdAtMs) > 250L) {
             finishQuietly();
         }
@@ -146,6 +184,11 @@ public final class QuickPanelActivity extends Activity {
                 TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    private float dpF(float v) {
+        return TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
     private View buildLayout() {
         FrameLayout backdrop = new FrameLayout(this);
         backdrop.setBackgroundColor(Color.TRANSPARENT);
@@ -159,151 +202,76 @@ public final class QuickPanelActivity extends Activity {
 
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(dp(22));
-        cardBg.setColor(COLOR_CARD_BG);
-        cardBg.setStroke(dp(1.2f), COLOR_CARD_BORDER);
+        cardBg.setCornerRadius(dpF(18));
+        cardBg.setColor(COLOR_PANEL_BG);
+        cardBg.setStroke(1, COLOR_PANEL_EDGE);
         scroller.setBackground(cardBg);
 
+        // Narrow 280dp panel matching JMGO PictureActivity & Google TV Quick Settings geometry
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-                dp(360), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
-        cardLp.setMargins(dp(16), dp(14), dp(18), dp(14));
+                dp(280), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
+        cardLp.setMargins(dp(16), dp(22), dp(24), dp(22));
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setClickable(true); // Consume clicks inside the card so backdrop doesn't close
+        card.setPadding(dp(12), dp(14), dp(12), dp(14));
+        card.setClickable(true);
 
-        // 1. Header: Title + Clock + Live Lux & Source
+        // 1. Header (Title + Live Clock on right + Lux & Source subtitle)
         LinearLayout headerTop = new LinearLayout(this);
         headerTop.setOrientation(LinearLayout.HORIZONTAL);
         headerTop.setGravity(Gravity.CENTER_VERTICAL);
+        headerTop.setPadding(dp(4), 0, dp(4), 0);
 
         TextView titleView = new TextView(this);
-        titleView.setText("JMGO N3 Control");
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
-        titleView.setTextColor(COLOR_TEXT_PRIMARY);
+        titleView.setText(R.string.app_name);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        titleView.setTypeface(TF_MEDIUM);
+        titleView.setTextColor(COLOR_TEXT_LIGHT);
         headerTop.addView(titleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         clockView = new TextView(this);
-        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        clockView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        clockView.setTextColor(Color.rgb(203, 213, 225));
+        clockView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        clockView.setTypeface(TF_MEDIUM);
+        clockView.setTextColor(COLOR_TEXT_LIGHT);
         headerTop.addView(clockView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(headerTop);
 
         telemetryView = new TextView(this);
-        telemetryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        telemetryView.setTextColor(COLOR_TEXT_SECONDARY);
-        LinearLayout.LayoutParams telLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        telLp.topMargin = dp(3);
-        card.addView(telemetryView, telLp);
+        telemetryView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+        telemetryView.setTextColor(COLOR_TEXT_MUTED);
+        telemetryView.setPadding(dp(4), dp(2), dp(4), dp(10));
+        card.addView(telemetryView);
 
-        card.addView(makeDivider());
-
-        // 2. Auto-Brightness Toggle Row
-        LinearLayout autoRow = makeFocusableRow(dp(12), dp(10));
-        autoRow.setOrientation(LinearLayout.HORIZONTAL);
-        autoRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView autoLabel = new TextView(this);
-        autoLabel.setText("Автояркость");
-        autoLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        autoLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        autoLabel.setTextColor(COLOR_TEXT_PRIMARY);
-        autoRow.addView(autoLabel, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        autoBadgeView = makePillBadge("ВКЛ");
-        autoRow.addView(autoBadgeView);
-        autoRow.setOnClickListener(v -> toggleAutoBrightness());
-        autoRow.setOnKeyListener((v, keyCode, ev) -> {
-            if (ev.getAction() == KeyEvent.ACTION_DOWN
-                    && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                toggleAutoBrightness();
-                return true;
-            }
-            return false;
-        });
-        card.addView(autoRow, rowMargin(0));
-
-        // 3. Laser Brightness Stepper Row (1..10, Left/Right D-pad)
-        LinearLayout brtRow = makeFocusableRow(dp(12), dp(9));
+        // 2. Laser Brightness Slider Row (JMGO «Подсветка 10» style — placed at top like JMGO!)
+        brtRow = makeFocusableRow(dp(13), dp(10));
         brtRow.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout brtHeader = new LinearLayout(this);
-        brtHeader.setOrientation(LinearLayout.HORIZONTAL);
-        brtHeader.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout brtTop = new LinearLayout(this);
+        brtTop.setOrientation(LinearLayout.HORIZONTAL);
+        brtTop.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView brtTitle = new TextView(this);
-        brtTitle.setText("Яркость лазера");
-        brtTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        brtTitle.setTextColor(COLOR_TEXT_SECONDARY);
-        brtHeader.addView(brtTitle, new LinearLayout.LayoutParams(
+        brtTitleView = new TextView(this);
+        brtTitleView.setText(R.string.laser_brightness);
+        brtTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        brtTitleView.setTypeface(TF_MEDIUM);
+        brtTop.addView(brtTitleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        brtHintView = new TextView(this);
-        brtHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        brtHintView.setTextColor(COLOR_TEXT_SECONDARY);
-        brtHeader.addView(brtHintView);
-        brtRow.addView(brtHeader);
-
-        LinearLayout brtControls = new LinearLayout(this);
-        brtControls.setOrientation(LinearLayout.HORIZONTAL);
-        brtControls.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams bcLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bcLp.topMargin = dp(5);
-
-        TextView minusBtn = makeStepArrow("−");
-        minusBtn.setOnClickListener(v -> {
-            brtRow.requestFocus();
-            stepBrightness(-1);
-        });
-        brtControls.addView(minusBtn);
-
-        LinearLayout centerBrtBox = new LinearLayout(this);
-        centerBrtBox.setOrientation(LinearLayout.VERTICAL);
-        centerBrtBox.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cbLp.setMargins(dp(10), 0, dp(10), 0);
-
         brtValueView = new TextView(this);
-        brtValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        brtValueView.setTypeface(Typeface.DEFAULT_BOLD);
-        brtValueView.setTextColor(COLOR_TEXT_PRIMARY);
-        brtValueView.setGravity(Gravity.CENTER);
-        centerBrtBox.addView(brtValueView);
+        brtValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        brtValueView.setTypeface(TF_MEDIUM);
+        brtTop.addView(brtValueView);
+        brtRow.addView(brtTop);
 
-        LinearLayout barStrip = new LinearLayout(this);
-        barStrip.setOrientation(LinearLayout.HORIZONTAL);
-        barStrip.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams stripLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(5));
-        stripLp.topMargin = dp(4);
-        brtBars = new View[10];
-        for (int i = 0; i < 10; i++) {
-            View seg = new View(this);
-            LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            if (i > 0) segLp.leftMargin = dp(2.5f);
-            barStrip.addView(seg, segLp);
-            brtBars[i] = seg;
-        }
-        centerBrtBox.addView(barStrip, stripLp);
-        brtControls.addView(centerBrtBox, cbLp);
+        brtSliderView = new LaserSliderView(this);
+        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(15));
+        sliderLp.topMargin = dp(6);
+        brtRow.addView(brtSliderView, sliderLp);
 
-        TextView plusBtn = makeStepArrow("+");
-        plusBtn.setOnClickListener(v -> {
-            brtRow.requestFocus();
-            stepBrightness(1);
-        });
-        brtControls.addView(plusBtn);
-
-        brtRow.addView(brtControls, bcLp);
         brtRow.setOnKeyListener((v, keyCode, ev) -> {
             if (ev.getAction() == KeyEvent.ACTION_DOWN) {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -317,79 +285,112 @@ public final class QuickPanelActivity extends Activity {
             }
             return false;
         });
+        brtRow.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_UP && v.getWidth() > 0) {
+                v.requestFocus();
+                float ratio = Math.max(0f, Math.min(1f, ev.getX() / v.getWidth()));
+                int target = Math.max(1, Math.min(10, Math.round(ratio * 9f) + 1));
+                displayedBrightness = engine.setQuickBrightnessLevel(target);
+                refreshUiFromEngine();
+                return true;
+            }
+            return false;
+        });
         brtRow.setOnClickListener(v -> stepBrightness(1));
-        card.addView(brtRow, rowMargin(dp(7)));
+        card.addView(brtRow, rowMargin(0));
 
-        // 4. Pin Current Brightness to Room-Light Curve Button
-        LinearLayout pinRow = makeFocusableRow(dp(12), dp(8));
+        // 3. Auto-Brightness Switch Row (JMGO «Автоматическая яркость» switch style)
+        autoRow = makeFocusableRow(dp(13), dp(11));
+        autoRow.setOrientation(LinearLayout.HORIZONTAL);
+        autoRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        autoLabelView = new TextView(this);
+        autoLabelView.setText(R.string.auto_brightness);
+        autoLabelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        autoLabelView.setTypeface(TF_MEDIUM);
+        autoRow.addView(autoLabelView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        autoSwitchView = new SwitchPillView(this);
+        autoRow.addView(autoSwitchView, new LinearLayout.LayoutParams(dp(34), dp(18)));
+        autoRow.setOnClickListener(v -> toggleAutoBrightness());
+        autoRow.setOnKeyListener((v, keyCode, ev) -> {
+            if (ev.getAction() == KeyEvent.ACTION_DOWN
+                    && (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                toggleAutoBrightness();
+                return true;
+            }
+            return false;
+        });
+        card.addView(autoRow, rowMargin(dp(7)));
+
+        // 4. Pin Current Brightness to Room-Light Curve Row
+        pinRow = makeFocusableRow(dp(13), dp(9));
         pinRow.setOrientation(LinearLayout.VERTICAL);
 
         pinTitleView = new TextView(this);
-        pinTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        pinTitleView.setTypeface(Typeface.DEFAULT_BOLD);
-        pinTitleView.setTextColor(Color.rgb(224, 242, 254));
+        pinTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        pinTitleView.setTypeface(TF_MEDIUM);
         pinRow.addView(pinTitleView);
 
         pinSubView = new TextView(this);
-        pinSubView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
-        pinSubView.setTextColor(COLOR_ACCENT_SKY);
+        pinSubView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
         LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        psLp.topMargin = dp(1);
+        psLp.topMargin = dp(2);
         pinRow.addView(pinSubView, psLp);
-
         pinRow.setOnClickListener(v -> pinCurrentBrightness());
         card.addView(pinRow, rowMargin(dp(7)));
 
-        // 5. Picture Mode Selector Row (Left/Right D-pad)
-        LinearLayout pmRow = makeFocusableRow(dp(12), dp(9));
+        // 5. Picture Mode Carousel Row (JMGO «Режим изображения < Кино >» style)
+        pmRow = makeFocusableRow(dp(13), dp(9));
         pmRow.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout pmHeader = new LinearLayout(this);
-        pmHeader.setOrientation(LinearLayout.HORIZONTAL);
-        pmHeader.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout pmTop = new LinearLayout(this);
+        pmTop.setOrientation(LinearLayout.HORIZONTAL);
+        pmTop.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView pmTitle = new TextView(this);
-        pmTitle.setText("Режим картинки");
-        pmTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        pmTitle.setTextColor(COLOR_TEXT_SECONDARY);
-        pmHeader.addView(pmTitle, new LinearLayout.LayoutParams(
+        pmTitleView = new TextView(this);
+        pmTitleView.setText(R.string.picture_mode);
+        pmTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        pmTitleView.setTypeface(TF_MEDIUM);
+        pmTop.addView(pmTitleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        pmRangeBadgeView = makePillBadge("SDR");
-        pmHeader.addView(pmRangeBadgeView);
-        pmRow.addView(pmHeader);
+        pmRangeView = new TextView(this);
+        pmRangeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.2f);
+        pmTop.addView(pmRangeView);
+        pmRow.addView(pmTop);
 
-        LinearLayout pmControls = new LinearLayout(this);
-        pmControls.setOrientation(LinearLayout.HORIZONTAL);
-        pmControls.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout pmCarousel = new LinearLayout(this);
+        pmCarousel.setOrientation(LinearLayout.HORIZONTAL);
+        pmCarousel.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams pmcLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pmcLp.topMargin = dp(4);
+        pmcLp.topMargin = dp(5);
 
-        TextView pmPrevBtn = makeStepArrow("‹");
-        pmPrevBtn.setOnClickListener(v -> {
+        pmPrevView = makeChevron("‹");
+        pmPrevView.setOnClickListener(v -> {
             pmRow.requestFocus();
             cyclePicturePreset(-1);
         });
-        pmControls.addView(pmPrevBtn);
+        pmCarousel.addView(pmPrevView);
 
         pmValueView = new TextView(this);
-        pmValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        pmValueView.setTypeface(Typeface.DEFAULT_BOLD);
-        pmValueView.setTextColor(COLOR_TEXT_PRIMARY);
+        pmValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        pmValueView.setTypeface(TF_MEDIUM);
         pmValueView.setGravity(Gravity.CENTER);
-        pmControls.addView(pmValueView, new LinearLayout.LayoutParams(
+        pmCarousel.addView(pmValueView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView pmNextBtn = makeStepArrow("›");
-        pmNextBtn.setOnClickListener(v -> {
+        pmNextView = makeChevron("›");
+        pmNextView.setOnClickListener(v -> {
             pmRow.requestFocus();
             cyclePicturePreset(1);
         });
-        pmControls.addView(pmNextBtn);
+        pmCarousel.addView(pmNextView);
 
-        pmRow.addView(pmControls, pmcLp);
+        pmRow.addView(pmCarousel, pmcLp);
         pmRow.setOnKeyListener((v, keyCode, ev) -> {
             if (ev.getAction() == KeyEvent.ACTION_DOWN) {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -406,85 +407,106 @@ public final class QuickPanelActivity extends Activity {
         pmRow.setOnClickListener(v -> cyclePicturePreset(1));
         card.addView(pmRow, rowMargin(dp(7)));
 
-        // 6. Low Latency (Keystone-Safe 14 ms) Row
-        LinearLayout llRow = makeFocusableRow(dp(12), dp(10));
-        llRow.setOrientation(LinearLayout.HORIZONTAL);
-        llRow.setGravity(Gravity.CENTER_VERTICAL);
+        // 6. Low Latency 3-Mode Carousel Row (Выкл. / Низкая / Ультранизкая)
+        llRow = makeFocusableRow(dp(13), dp(9));
+        llRow.setOrientation(LinearLayout.VERTICAL);
 
-        TextView llLabel = new TextView(this);
-        llLabel.setText("Игровой отклик");
-        llLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        llLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        llLabel.setTextColor(COLOR_TEXT_PRIMARY);
-        llRow.addView(llLabel, new LinearLayout.LayoutParams(
+        LinearLayout llTop = new LinearLayout(this);
+        llTop.setOrientation(LinearLayout.HORIZONTAL);
+        llTop.setGravity(Gravity.CENTER_VERTICAL);
+
+        llTitleView = new TextView(this);
+        llTitleView.setText(R.string.low_latency);
+        llTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        llTitleView.setTypeface(TF_MEDIUM);
+        llTop.addView(llTitleView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        llOffBadge = makePillBadge("ВЫКЛ");
-        llOnBadge = makePillBadge("14 мс");
-        LinearLayout.LayoutParams llOnLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llOnLp.leftMargin = dp(5);
-        llRow.addView(llOffBadge);
-        llRow.addView(llOnBadge, llOnLp);
+        llHintView = new TextView(this);
+        llHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f);
+        llHintView.setGravity(Gravity.END);
+        llTop.addView(llHintView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        llRow.addView(llTop);
 
-        llRow.setOnClickListener(v -> toggleLowLatency());
+        LinearLayout llCarousel = new LinearLayout(this);
+        llCarousel.setOrientation(LinearLayout.HORIZONTAL);
+        llCarousel.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams llcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        llcLp.topMargin = dp(5);
+
+        llPrevView = makeChevron("‹");
+        llPrevView.setOnClickListener(v -> {
+            llRow.requestFocus();
+            cycleLowLatency(-1);
+        });
+        llCarousel.addView(llPrevView);
+
+        llValueView = new TextView(this);
+        llValueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        llValueView.setTypeface(TF_MEDIUM);
+        llValueView.setGravity(Gravity.CENTER);
+        llCarousel.addView(llValueView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        llNextView = makeChevron("›");
+        llNextView.setOnClickListener(v -> {
+            llRow.requestFocus();
+            cycleLowLatency(1);
+        });
+        llCarousel.addView(llNextView);
+
+        llRow.addView(llCarousel, llcLp);
         llRow.setOnKeyListener((v, keyCode, ev) -> {
             if (ev.getAction() == KeyEvent.ACTION_DOWN) {
-                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT && currentLowLatency != 0) {
-                    setLowLatency(0);
+                if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    cycleLowLatency(-1);
                     return true;
                 }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && currentLowLatency != 1) {
-                    setLowLatency(1);
+                if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    cycleLowLatency(1);
                     return true;
                 }
             }
             return false;
         });
+        llRow.setOnClickListener(v -> cycleLowLatency(1));
         card.addView(llRow, rowMargin(dp(7)));
 
-        card.addView(makeDivider());
-
-        // 7. Footer: Open Full Dashboard
-        LinearLayout fullAppRow = makeFocusableRow(dp(12), dp(9));
+        // 7. Footer Row: Open Full Dashboard (JMGO «Расширенные настройки» action style)
+        fullAppRow = makeFocusableRow(dp(13), dp(11));
         fullAppRow.setOrientation(LinearLayout.HORIZONTAL);
         fullAppRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView fullAppText = new TextView(this);
-        fullAppText.setText("Все настройки дашборда");
-        fullAppText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        fullAppText.setTypeface(Typeface.DEFAULT_BOLD);
-        fullAppText.setTextColor(Color.rgb(203, 213, 225));
-        fullAppRow.addView(fullAppText, new LinearLayout.LayoutParams(
+        fullAppTextView = new TextView(this);
+        fullAppTextView.setText(R.string.open_dashboard);
+        fullAppTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+        fullAppTextView.setTypeface(TF_MEDIUM);
+        fullAppRow.addView(fullAppTextView, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView arrowText = new TextView(this);
-        arrowText.setText("→");
-        arrowText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        arrowText.setTypeface(Typeface.DEFAULT_BOLD);
-        arrowText.setTextColor(COLOR_ACCENT_SKY);
-        fullAppRow.addView(arrowText);
-
+        fullAppChevronView = makeChevron("›");
+        fullAppChevronView.setClickable(false);
+        fullAppRow.addView(fullAppChevronView);
         fullAppRow.setOnClickListener(v -> openFullDashboard());
-        card.addView(fullAppRow, rowMargin(0));
+        card.addView(fullAppRow, rowMargin(dp(7)));
 
+        for (TextView label : new TextView[] {
+                telemetryView, brtTitleView, autoLabelView, pinTitleView, pinSubView, pmTitleView,
+                pmValueView, llTitleView, llHintView, llValueView, fullAppTextView
+        }) {
+            label.setMaxLines(2);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         scroller.addView(card);
         backdrop.addView(scroller, cardLp);
 
-        // Default initial D-pad focus on Brightness row for fastest 1-click adjustment
-        brtRow.post(brtRow::requestFocus);
+        brtRow.post(() -> {
+            brtRow.requestFocus();
+            applyFocusColors();
+        });
         return backdrop;
-    }
-
-    private View makeDivider() {
-        View d = new View(this);
-        d.setBackgroundColor(Color.argb(90, 51, 65, 85));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        lp.topMargin = dp(9);
-        lp.bottomMargin = dp(9);
-        d.setLayoutParams(lp);
-        return d;
     }
 
     private LinearLayout.LayoutParams rowMargin(int topPx) {
@@ -500,55 +522,81 @@ public final class QuickPanelActivity extends Activity {
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
         row.setPadding(padH, padV, padH, padV);
-        applyRowBackground(row, false);
-        row.setOnFocusChangeListener((v, hasFocus) -> applyRowBackground(row, hasFocus));
+        setRowPillBackground(row, false);
+        row.setOnFocusChangeListener((v, hasFocus) -> {
+            setRowPillBackground(row, hasFocus);
+            applyFocusColors();
+        });
         return row;
     }
 
-    private void applyRowBackground(View v, boolean focused) {
+    private void setRowPillBackground(View v, boolean focused) {
         GradientDrawable gd = new GradientDrawable();
         gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setCornerRadius(dp(12));
+        gd.setCornerRadius(dpF(13));
         gd.setColor(focused ? COLOR_ROW_FOCUSED_BG : COLOR_ROW_BG);
-        gd.setStroke(dp(focused ? 2.2f : 1.0f), focused ? COLOR_FOCUS_RING : COLOR_ROW_BORDER);
         v.setBackground(gd);
     }
 
-    private TextView makeStepArrow(String symbol) {
+    private TextView makeChevron(String symbol) {
         TextView tv = new TextView(this);
         tv.setText(symbol);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(COLOR_ACCENT_SKY);
         tv.setGravity(Gravity.CENTER);
         tv.setFocusable(false);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(8));
-        bg.setColor(Color.argb(140, 15, 23, 42));
-        bg.setStroke(dp(1), Color.argb(70, 56, 189, 248));
-        tv.setBackground(bg);
-        tv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(28)));
+        tv.setPadding(dp(4), 0, dp(4), 0);
         return tv;
     }
 
-    private TextView makePillBadge(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(8), dp(3), dp(8), dp(3));
-        styleBadge(tv, Color.argb(180, 51, 65, 85), COLOR_TEXT_SECONDARY);
-        return tv;
-    }
+    private void applyFocusColors() {
+        if (brtRow == null) return;
 
-    private void styleBadge(TextView tv, int bgColor, int textColor) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.RECTANGLE);
-        gd.setCornerRadius(dp(999));
-        gd.setColor(bgColor);
-        tv.setBackground(gd);
-        tv.setTextColor(textColor);
+        // 1. Brightness slider row
+        boolean fBrt = brtRow.hasFocus();
+        brtTitleView.setTextColor(fBrt ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        if (previewActive) {
+            brtValueView.setTextColor(fBrt ? COLOR_WARN_LIGHT : COLOR_WARN_DARK);
+        } else {
+            brtValueView.setTextColor(fBrt ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        }
+        brtSliderView.setState(displayedBrightness, fBrt, previewActive);
+
+        // 2. Auto-brightness switch row
+        boolean fAuto = autoRow.hasFocus();
+        autoLabelView.setTextColor(fAuto ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        autoSwitchView.setState(currentAutoEnabled, fAuto);
+
+        // 3. Pin to curve row
+        boolean fPin = pinRow.hasFocus();
+        boolean showSavedToast = SystemClock.elapsedRealtime() < pinFeedbackUntilMs;
+        if (showSavedToast) {
+            pinTitleView.setTextColor(fPin ? COLOR_OK_LIGHT : COLOR_OK_DARK);
+            pinSubView.setTextColor(fPin ? COLOR_OK_LIGHT : COLOR_OK_DARK);
+        } else {
+            pinTitleView.setTextColor(fPin ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+            pinSubView.setTextColor(fPin ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        }
+
+        // 4. Picture Mode row
+        boolean fPm = pmRow.hasFocus();
+        pmTitleView.setTextColor(fPm ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        pmRangeView.setTextColor(fPm ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        pmPrevView.setTextColor(fPm ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        pmNextView.setTextColor(fPm ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        pmValueView.setTextColor(fPm ? COLOR_JMGO_BLUE_FOCUSED : COLOR_JMGO_BLUE);
+
+        // 5. Low Latency row
+        boolean fLl = llRow.hasFocus();
+        llTitleView.setTextColor(fLl ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        llHintView.setTextColor(fLl ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        llPrevView.setTextColor(fLl ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        llNextView.setTextColor(fLl ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
+        llValueView.setTextColor(fLl ? COLOR_JMGO_BLUE_FOCUSED : COLOR_JMGO_BLUE);
+
+        // 6. Full dashboard row
+        boolean fFull = fullAppRow.hasFocus();
+        fullAppTextView.setTextColor(fFull ? COLOR_TEXT_DARK : COLOR_TEXT_LIGHT);
+        fullAppChevronView.setTextColor(fFull ? COLOR_TEXT_DARK_MUTED : COLOR_TEXT_MUTED);
     }
 
     private void toggleAutoBrightness() {
@@ -577,7 +625,7 @@ public final class QuickPanelActivity extends Activity {
     private void cyclePicturePreset(int delta) {
         if (engine == null) return;
         String[] presets = JmgoBridge.PICTURE_PRESETS;
-        int idx = 2; // default "standard"
+        int idx = 2;
         for (int i = 0; i < presets.length; i++) {
             if (presets[i].equalsIgnoreCase(currentPresetSlug)) {
                 idx = i;
@@ -590,13 +638,10 @@ public final class QuickPanelActivity extends Activity {
         refreshUiFromEngine();
     }
 
-    private void toggleLowLatency() {
-        setLowLatency(currentLowLatency == 1 ? 0 : 1);
-    }
-
-    private void setLowLatency(int mode) {
+    private void cycleLowLatency(int delta) {
         if (engine == null) return;
-        currentLowLatency = engine.setQuickLowLatencyMode(mode);
+        int next = (currentLowLatency + delta + 3) % 3;
+        currentLowLatency = engine.setQuickLowLatencyMode(next);
         refreshUiFromEngine();
     }
 
@@ -609,15 +654,34 @@ public final class QuickPanelActivity extends Activity {
         finishQuietly();
     }
 
-    private static String presetDisplayNameRu(String slug) {
+    private String pictureModeName(int mode) {
+        String slug = JmgoBridge.pictureModeKey(mode);
         switch (slug) {
-            case "dynamic":  return "Динамический";
-            case "vivid":    return "Яркий / Vivid";
-            case "standard": return "Стандартный";
-            case "movie":    return "Кино / Movie";
-            case "soft":     return "Мягкий / Soft";
-            case "office":   return "Офис / Спорт";
-            default:         return "Пользовательский";
+            case "dynamic":  return getString(R.string.picture_mode_dynamic);
+            case "vivid":    return getString(R.string.picture_mode_vivid);
+            case "standard": return getString(R.string.picture_mode_standard);
+            case "movie":    return getString(R.string.picture_mode_movie);
+            case "soft":     return getString(R.string.picture_mode_soft);
+            case "office":   return getString(R.string.picture_mode_office);
+            case "game":     return getString(R.string.picture_mode_game);
+            case "outdoor":  return getString(R.string.picture_mode_outdoor);
+            default:         return mode < 0 ? "—" : getString(R.string.picture_mode_id, mode);
+        }
+    }
+
+    private int lowLatencyLabel(int mode) {
+        switch (mode) {
+            case 1:  return R.string.latency_low;
+            case 2:  return R.string.latency_ultra;
+            default: return R.string.latency_off;
+        }
+    }
+
+    private String lowLatencyHint(int mode) {
+        switch (mode) {
+            case 1:  return getString(R.string.latency_hint_low);
+            case 2:  return getString(R.string.latency_hint_ultra);
+            default: return "";
         }
     }
 
@@ -630,13 +694,6 @@ public final class QuickPanelActivity extends Activity {
         JSONObject st = engine.getStatusJson();
 
         currentAutoEnabled = cfg.autoBrightnessEnabled;
-        if (currentAutoEnabled) {
-            autoBadgeView.setText("ВКЛ");
-            styleBadge(autoBadgeView, Color.argb(210, 6, 95, 70), Color.rgb(167, 243, 208));
-        } else {
-            autoBadgeView.setText("ВЫКЛ");
-            styleBadge(autoBadgeView, Color.argb(180, 51, 65, 85), COLOR_TEXT_SECONDARY);
-        }
 
         double effLux = st.isNull("effectiveLux") ? engine.getLatestEffectiveLux() : st.optDouble("effectiveLux", -1.0);
 
@@ -644,96 +701,63 @@ public final class QuickPanelActivity extends Activity {
                 || (!st.has("source") && engine.isPsSourceActive());
         int psOffset = (psActive && cfg.psProfileEnabled) ? cfg.psBrightnessOffset : 0;
 
-        String luxStr = effLux >= 0
-                ? String.format(Locale.ROOT, "%.1f lx", effLux)
-                : "— lx";
-        String srcStr = psActive ? "HDMI · PlayStation" : "Google TV";
-        telemetryView.setText("Свет: " + luxStr + "   ·   " + srcStr);
-        telemetryView.setTextColor(psActive ? COLOR_ACCENT_SKY : COLOR_TEXT_SECONDARY);
+        String luxStr = effLux >= 0 ? getString(R.string.lux_value, effLux) : "— lx";
+        String srcStr = getString(psActive ? R.string.source_ps : R.string.source_gtv);
+        telemetryView.setText(getString(R.string.panel_telemetry, luxStr, srcStr));
+        telemetryView.setTextColor(psActive ? COLOR_JMGO_BLUE : COLOR_TEXT_MUTED);
 
         Integer preview = engine.getQuickPreviewBrightness();
-        Integer liveBrt = preview != null ? preview : (
-                !st.isNull("currentBrightness") ? st.optInt("currentBrightness", 6) : engine.readLiveBrightnessLevel()
-        );
+        previewActive = (preview != null);
+        Integer liveBrt = preview;
+        if (liveBrt == null) {
+            liveBrt = st.isNull("currentBrightness")
+                    ? engine.readLiveBrightnessLevel()
+                    : Integer.valueOf(st.optInt("currentBrightness", 6));
+        }
         if (liveBrt != null && liveBrt >= 1 && liveBrt <= 10) {
             displayedBrightness = liveBrt;
         }
 
-        brtValueView.setText(displayedBrightness + " / 10");
-        for (int i = 0; i < brtBars.length; i++) {
-            GradientDrawable segBg = new GradientDrawable();
-            segBg.setShape(GradientDrawable.RECTANGLE);
-            segBg.setCornerRadius(dp(2));
-            boolean lit = (i < displayedBrightness);
-            int litColor = (preview != null) ? COLOR_ACCENT_AMBER : COLOR_ACCENT_SKY;
-            segBg.setColor(lit ? litColor : Color.argb(95, 71, 85, 105));
-            brtBars[i].setBackground(segBg);
-        }
-
-        if (preview != null) {
-            brtHintView.setText("Предпросмотр");
-            brtHintView.setTextColor(COLOR_ACCENT_AMBER);
-        } else if (currentAutoEnabled) {
-            if (psOffset != 0) {
-                brtHintView.setText("Авто (" + (psOffset > 0 ? "+" : "") + psOffset + " PS)");
-            } else {
-                brtHintView.setText("По кривой");
-            }
-            brtHintView.setTextColor(COLOR_TEXT_SECONDARY);
+        if (previewActive) {
+            brtTitleView.setText(R.string.brightness_preview);
+        } else if (currentAutoEnabled && psOffset != 0) {
+            brtTitleView.setText(getString(R.string.brightness_ps_offset, psOffset));
         } else {
-            brtHintView.setText("Ручной режим");
-            brtHintView.setTextColor(COLOR_TEXT_SECONDARY);
+            brtTitleView.setText(R.string.laser_brightness);
         }
+        brtValueView.setText(String.valueOf(displayedBrightness));
 
         boolean showSavedToast = SystemClock.elapsedRealtime() < pinFeedbackUntilMs;
         if (showSavedToast) {
-            pinTitleView.setText("✓ Точка закреплена в кривой");
-            pinTitleView.setTextColor(COLOR_ACCENT_GREEN);
-            pinSubView.setText("Автоматические точки плавно пересчитаны");
-            pinSubView.setTextColor(Color.rgb(110, 231, 183));
+            pinTitleView.setText(R.string.pin_saved);
+            pinSubView.setText(R.string.pin_saved_detail);
         } else {
-            String pinLuxLabel = effLux >= 0
-                    ? String.format(Locale.ROOT, "%.1f lx", effLux)
-                    : "текущего света";
-            pinTitleView.setText("Закрепить " + displayedBrightness + "/10 для " + pinLuxLabel);
-            pinTitleView.setTextColor(Color.rgb(224, 242, 254));
+            pinTitleView.setText(effLux >= 0
+                    ? getString(R.string.pin_brightness_lux, displayedBrightness, getString(R.string.lux_value, effLux))
+                    : getString(R.string.pin_brightness, displayedBrightness));
             if (psOffset != 0) {
                 int baseLv = Math.max(1, Math.min(10, displayedBrightness - psOffset));
-                pinSubView.setText("Пересчитать авто-кривую (база " + baseLv + "/10 с учётом PS)");
+                pinSubView.setText(getString(R.string.pin_recalculate_ps, baseLv));
             } else {
-                pinSubView.setText("Пересчитать авто-кривую с сохранением ручных точек");
+                pinSubView.setText(R.string.pin_recalculate);
             }
-            pinSubView.setTextColor(COLOR_ACCENT_SKY);
         }
 
         int pmId = st.optInt("pictureMode", -1);
         if (pmId < 0) pmId = engine.readLivePictureMode();
         boolean isHdr = JmgoBridge.isHdrPictureMode(pmId);
-        if (isHdr) {
-            pmRangeBadgeView.setText("HDR10");
-            styleBadge(pmRangeBadgeView, Color.argb(210, 120, 53, 15), Color.rgb(253, 230, 138));
-        } else {
-            pmRangeBadgeView.setText("SDR");
-            styleBadge(pmRangeBadgeView, Color.argb(180, 51, 65, 85), COLOR_TEXT_SECONDARY);
-        }
+        pmRangeView.setText(isHdr ? "HDR10" : "SDR");
         String slug = JmgoBridge.modeIdToPreset(pmId);
-        if (!slug.isEmpty()) {
-            currentPresetSlug = slug;
-            pmValueView.setText(presetDisplayNameRu(slug));
-        } else {
-            pmValueView.setText(JmgoBridge.pictureModeLabel(pmId, true));
-        }
+        if (!slug.isEmpty()) currentPresetSlug = slug;
+        pmValueView.setText(pictureModeName(pmId));
 
         int ll = st.optInt("lowLatencyMode", -1);
         if (ll < 0) ll = engine.readLiveLowLatencyMode();
-        currentLowLatency = (ll == 1) ? 1 : 0;
-        if (currentLowLatency == 1) {
-            styleBadge(llOffBadge, Color.argb(120, 51, 65, 85), COLOR_TEXT_SECONDARY);
-            styleBadge(llOnBadge, Color.argb(225, 3, 105, 161), Color.rgb(224, 242, 254));
-        } else {
-            styleBadge(llOffBadge, Color.argb(210, 71, 85, 105), COLOR_TEXT_PRIMARY);
-            styleBadge(llOnBadge, Color.argb(120, 51, 65, 85), COLOR_TEXT_SECONDARY);
-        }
+        currentLowLatency = Math.max(0, Math.min(2, ll));
+        llValueView.setText(lowLatencyLabel(currentLowLatency));
+        llHintView.setText(lowLatencyHint(currentLowLatency));
+
+        applyFocusColors();
     }
 
     @Override
@@ -745,5 +769,108 @@ public final class QuickPanelActivity extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** Native JMGO-style stadium toggle switch (34dp x 18dp). */
+    private final class SwitchPillView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private boolean checked = true;
+        private boolean rowFocused = false;
+
+        SwitchPillView(Context ctx) {
+            super(ctx);
+            setFocusable(false);
+        }
+
+        void setState(boolean checked, boolean rowFocused) {
+            if (this.checked != checked || this.rowFocused != rowFocused) {
+                this.checked = checked;
+                this.rowFocused = rowFocused;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            rect.set(0, 0, w, h);
+            if (checked) {
+                paint.setColor(rowFocused ? COLOR_JMGO_BLUE_FOCUSED : COLOR_JMGO_BLUE);
+            } else {
+                paint.setColor(rowFocused ? Color.rgb(165, 172, 182) : Color.rgb(95, 99, 104));
+            }
+            canvas.drawRoundRect(rect, h * 0.5f, h * 0.5f, paint);
+
+            float pad = dpF(2.2f);
+            float radius = (h - pad * 2f) * 0.5f;
+            float cx = checked ? (w - pad - radius) : (pad + radius);
+            float cy = h * 0.5f;
+            paint.setColor(checked ? Color.WHITE : Color.rgb(232, 234, 237));
+            canvas.drawCircle(cx, cy, radius, paint);
+        }
+    }
+
+    /** Native JMGO «Подсветка»-style horizontal progress bar with circular thumb (levels 1..10). */
+    private final class LaserSliderView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private int level = 6;
+        private boolean rowFocused = false;
+        private boolean preview = false;
+
+        LaserSliderView(Context ctx) {
+            super(ctx);
+            setFocusable(false);
+        }
+
+        void setState(int level, boolean rowFocused, boolean preview) {
+            int clamped = Math.max(1, Math.min(10, level));
+            if (this.level != clamped || this.rowFocused != rowFocused || this.preview != preview) {
+                this.level = clamped;
+                this.rowFocused = rowFocused;
+                this.preview = preview;
+                invalidate();
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            float thumbRadius = dpF(5.2f);
+            float trackH = dpF(4.4f);
+            float cy = h * 0.5f;
+            float left = thumbRadius;
+            float right = w - thumbRadius;
+            float span = Math.max(1f, right - left);
+            float frac = (level - 1) / 9f;
+            float thumbX = left + span * frac;
+
+            // Background track
+            rect.set(left, cy - trackH * 0.5f, right, cy + trackH * 0.5f);
+            paint.setColor(rowFocused ? Color.rgb(203, 213, 225) : Color.rgb(90, 94, 102));
+            canvas.drawRoundRect(rect, trackH * 0.5f, trackH * 0.5f, paint);
+
+            // Active fill bar + round thumb
+            int activeColor;
+            if (preview) {
+                activeColor = rowFocused ? COLOR_WARN_LIGHT : COLOR_WARN_DARK;
+            } else {
+                activeColor = rowFocused ? COLOR_JMGO_BLUE_FOCUSED : COLOR_JMGO_BLUE;
+            }
+            rect.set(left, cy - trackH * 0.5f, Math.max(left + trackH, thumbX), cy + trackH * 0.5f);
+            paint.setColor(activeColor);
+            canvas.drawRoundRect(rect, trackH * 0.5f, trackH * 0.5f, paint);
+
+            canvas.drawCircle(thumbX, cy, thumbRadius, paint);
+        }
     }
 }

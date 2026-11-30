@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JMGO N3 Control</string>
+    <string name="quick_panel_label">JMGO 快捷面板</string>
+    <string name="calibration_caption">%1$s · [按返回键取消]</string>
+    <string name="calibration_in_progress">正在校准…</string>
+    <string name="calibration_stage_1">第 1/5 步：暗屏 (1/10)…</string>
+    <string name="calibration_stage_2" formatted="false">第 2/5 步：50% 灰 (10/10)…</string>
+    <string name="calibration_stage_3">第 3/5 步：暖色 (10/10)…</string>
+    <string name="calibration_stage_4">第 4/5 步：冷色 (10/10)…</string>
+    <string name="calibration_stage_5" formatted="false">第 5/5 步：100% 白 (10/10)…</string>
+    <string name="picture_mode_game">游戏</string>
+    <string name="picture_mode_outdoor">户外</string>
+    <string name="picture_mode_id">编号 %1$d</string>
+    <string name="picture_mode_dynamic">动态</string>
+    <string name="picture_mode_vivid">鲜艳</string>
+    <string name="picture_mode_standard">标准</string>
+    <string name="picture_mode_movie">电影</string>
+    <string name="picture_mode_soft">柔和</string>
+    <string name="picture_mode_office">办公</string>
+    <string name="laser_brightness">激光亮度</string>
+    <string name="auto_brightness">自动亮度</string>
+    <string name="picture_mode">图像模式</string>
+    <string name="low_latency">低延迟</string>
+    <string name="open_dashboard">打开完整设置</string>
+    <string name="latency_off">关闭</string>
+    <string name="latency_low">低</string>
+    <string name="latency_ultra">超低</string>
+    <string name="latency_hint_low">约 14 毫秒 · 保留梯形校正</string>
+    <string name="latency_hint_ultra">无梯形校正</string>
+    <string name="source_ps">PlayStation (HDMI)</string>
+    <string name="source_gtv">Google TV</string>
+    <string name="lux_value">%1$.1f lx</string>
+    <string name="panel_telemetry">环境光：%1$s · %2$s</string>
+    <string name="brightness_preview">激光亮度 · 预览</string>
+    <string name="brightness_ps_offset">激光亮度（%1$+d PS）</string>
+    <string name="pin_saved">✓ 已保存到曲线</string>
+    <string name="pin_saved_detail">已重新计算自动控制点</string>
+    <string name="pin_brightness_lux">在 %2$s 时固定为 %1$d/10</string>
+    <string name="pin_brightness">将当前光线下的亮度固定为 %1$d/10</string>
+    <string name="pin_recalculate_ps">重新计算曲线（基础 %1$d/10 + PS）</string>
+    <string name="pin_recalculate">根据房间光线重新计算曲线</string>
+    <string name="notification_status">自动亮度和 PlayStation HDMI 配置已启用</string>
+</resources>

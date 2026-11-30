@@ -1,6 +1,7 @@
 package com.jmgo.n3control;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -23,6 +24,11 @@ public final class MainActivity extends Activity {
         public void setModalOpen(boolean open) {
             jsModalOpen = open;
         }
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleHelper.wrap(base));
     }
 
     @Override

@@ -2,10 +2,13 @@ package com.jmgo.n3control;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -34,6 +37,7 @@ public final class ConfigStore {
     }
 
     public static final class Config {
+        public String language = LocaleHelper.AUTO;
         public boolean lanAccessEnabled = true;
         public boolean autoBrightnessEnabled = true;
         public String interpolationMode = "step"; // "step" or "linear"
@@ -56,6 +60,12 @@ public final class ConfigStore {
         public int gtvHdrPictureMode = 19; // Movie (HDR10)
         public int gtvLowLatency = 0;      // Off
         public int gtvManualBrightness = 5;
+    }
+
+    public static final class KeystoneSnapshot {
+        public int[] trapezoid;
+        public int[] zoomMove;
+        public boolean ultraActive = false;
     }
 
     private final SharedPreferences prefs;
@@ -179,7 +189,15 @@ public final class ConfigStore {
     public synchronized Config updateFromJson(JSONObject in) {
         Config base = loadConfig();
         Config updated = parseConfigJson(in, base);
-        saveConfig(updated);
+        if (in.has("language")) {
+            SharedPreferences.Editor edit = prefs.edit().putString("config_json", toJson(updated).toString());
+            if (!edit.commit()) {
+                saveConfig(base);
+                throw new UncheckedIOException(new IOException("Could not save the language setting"));
+            }
+        } else {
+            saveConfig(updated);
+        }
         return updated;
     }
 
@@ -191,6 +209,12 @@ public final class ConfigStore {
 
     private static Config parseConfigJson(JSONObject j, Config base) {
         Config c = new Config();
+        String language = j.optString("language", base.language);
+        if (LocaleHelper.AUTO.equals(language) || LocaleHelper.isSupported(language)) {
+            c.language = language;
+        } else {
+            Log.w("N3Control", "Unsupported language setting; using automatic language");
+        }
         c.lanAccessEnabled = j.optBoolean("lanAccessEnabled", base.lanAccessEnabled);
         c.autoBrightnessEnabled = j.optBoolean("autoBrightnessEnabled", base.autoBrightnessEnabled);
         String mode = j.optString("interpolationMode", base.interpolationMode);
@@ -235,6 +259,7 @@ public final class ConfigStore {
     public static JSONObject toJson(Config c) {
         JSONObject j = new JSONObject();
         try {
+            j.put("language", c.language);
             j.put("lanAccessEnabled", c.lanAccessEnabled);
             j.put("autoBrightnessEnabled", c.autoBrightnessEnabled);
             j.put("interpolationMode", c.interpolationMode);
@@ -278,6 +303,47 @@ public final class ConfigStore {
                 .putInt("rb_low_latency", r.gtvLowLatency)
                 .putInt("rb_manual_brt", r.gtvManualBrightness)
                 .apply();
+    }
+
+    public synchronized KeystoneSnapshot loadKeystoneSnapshot() {
+        KeystoneSnapshot ks = new KeystoneSnapshot();
+        ks.trapezoid = decodeIntCsv(prefs.getString("ks_trap", null), 8);
+        ks.zoomMove = decodeIntCsv(prefs.getString("ks_zoom", null), 6);
+        ks.ultraActive = prefs.getBoolean("ks_ultra_active", false);
+        return ks;
+    }
+
+    public synchronized void saveKeystoneSnapshot(KeystoneSnapshot ks) {
+        prefs.edit()
+                .putString("ks_trap", encodeIntCsv(ks.trapezoid))
+                .putString("ks_zoom", encodeIntCsv(ks.zoomMove))
+                .putBoolean("ks_ultra_active", ks.ultraActive)
+                .apply();
+    }
+
+    private static String encodeIntCsv(int[] arr) {
+        if (arr == null || arr.length == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(arr[i]);
+        }
+        return sb.toString();
+    }
+
+    private static int[] decodeIntCsv(String raw, int minLen) {
+        if (raw == null || raw.isEmpty()) return null;
+        String[] parts = raw.split(",");
+        if (parts.length < minLen) return null;
+        int[] out = new int[parts.length];
+        try {
+            for (int i = 0; i < parts.length; i++) {
+                out[i] = Integer.parseInt(parts[i].trim());
+            }
+            return out;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static int clampInt(int v, int min, int max) {

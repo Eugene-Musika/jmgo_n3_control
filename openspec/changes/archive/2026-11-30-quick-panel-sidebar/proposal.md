@@ -6,15 +6,15 @@ Adjusting laser brightness, pinning a room-light curve checkpoint, or switching 
 
 ## What Changes
 
-- Add an exported, translucent right-aligned side-sheet activity (`com.jmgo.n3control.QuickPanelActivity`) built with zero-dependency native Android `View` controls (`~360dp` width, `Gravity.END`, no `WebView`, zero new permissions) for instant D-pad operation over any app, system screen, or HDMI input.
+- Add an exported, translucent right-aligned side-sheet activity (`com.jmgo.n3control.QuickPanelActivity`) built with zero-dependency native Android `View` controls (`~280dp` narrow width matching JMGO's native `PictureActivity` and Google TV's Quick Settings sidebar, `Gravity.END`, neutral charcoal glass card, borderless pill items with solid light focus fill and dark inverted text, no `WebView`, zero new permissions) for instant D-pad operation over any app, system screen, or HDMI input.
 - Keep `MainActivity` as the sole `LEANBACK_LAUNCHER` icon on the Google TV Home screen while exposing `QuickPanelActivity` (without launcher categories) so button mappers such as `tvQuickActions Free` can trigger the side panel directly as an app activity, including toggle-close when invoked again while open.
-- Provide live telemetry and immediate D-pad controls inside `QuickPanelActivity`:
-  - Header with live effective/raw ambient lux, active input source (`Google TV` vs `HDMI / PlayStation`), and clock.
-  - `Auto-Brightness` on/off toggle.
-  - `1..10` laser brightness `[-]` / `[+]` stepper with one-click **"Pin for current light"** curve recalculation (`ConfigStore.recalculateCurveForRoomLight`, accounting for any active PlayStation brightness offset).
-  - `Picture Mode` selector (automatically mapping presets across SDR and HDR10 mode IDs, updating `psPicturePreset` when PlayStation profile is active so the 2-second loop preserves the choice).
-  - `Low Latency` toggle (`Off` vs `14 ms` keystone-safe game mode, synchronized with `psLowLatencyMode` when PlayStation profile is active).
-  - Footer button to open the full `MainActivity` dashboard and dismiss the side panel.
+- Provide live telemetry and immediate JMGO-styled D-pad controls inside `QuickPanelActivity`:
+  - Compact header retaining the live clock (`HH:mm`), panel title, live effective ambient lux, and active input source (`Google TV` vs `HDMI / PlayStation`).
+  - `Auto-Brightness` row with a native-style pill toggle switch.
+  - `1..10` laser brightness slider row (continuous progress bar + circular thumb + numeric value on the right, matching JMGO's «Подсветка» row) with one-click **"Pin for current light"** curve recalculation (`ConfigStore.recalculateCurveForRoomLight`, accounting for any active PlayStation brightness offset).
+  - `Picture Mode` `< Value >` chevron selector row (automatically mapping presets across SDR and HDR10 mode IDs, updating `psPicturePreset` when PlayStation profile is active so the 2-second loop preserves the choice).
+  - `Low Latency` `< Value >` chevron selector row supporting all three hardware projector modes (`Off`, `Low` ~14 ms keystone-safe, and `Ultra-low` / superlow latency), synchronized with `psLowLatencyMode` when PlayStation profile is active, with automatic snapshot and restoration of 4-corner keystone trapezoid (`0xA8`) and digital zoom/shift (`0xF9`) coordinates whenever entering and leaving `Ultra-low` latency.
+  - Footer action row to open the full `MainActivity` dashboard and dismiss the side panel.
 - Update foreground package tracking in `JmgoBridge.pollForegroundPackage` to ignore `QuickPanelActivity` as a transient overlay component (without touching `AudioFocus` or media keys), ensuring PlayStation HDMI detection, audio passthrough, and `Low Latency` state remain uninterrupted while the side panel is open.
 
 ## Capabilities

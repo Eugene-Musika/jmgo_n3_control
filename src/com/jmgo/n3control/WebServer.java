@@ -1,13 +1,16 @@
 package com.jmgo.n3control;
 
 import android.content.Context;
+import android.util.Log;
 
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -26,15 +29,17 @@ public final class WebServer {
 
     private final Context ctx;
     private final ControlEngine engine;
+    private final Runnable onLanguageConfigured;
     private volatile ServerSocket serverSocket;
     private volatile boolean boundLanMode = true;
     private ExecutorService pool;
     private volatile boolean running = false;
     private byte[] cachedIndexHtml;
 
-    public WebServer(Context ctx, ControlEngine engine) {
+    public WebServer(Context ctx, ControlEngine engine, Runnable onLanguageConfigured) {
         this.ctx = ctx.getApplicationContext();
         this.engine = engine;
+        this.onLanguageConfigured = onLanguageConfigured;
     }
 
     public synchronized void start() {
@@ -107,15 +112,22 @@ public final class WebServer {
 
     private byte[] loadIndexHtml() {
         if (cachedIndexHtml != null) return cachedIndexHtml;
-        try (InputStream in = ctx.getAssets().open("index.html")) {
+        try {
+            cachedIndexHtml = readAsset("index.html");
+            return cachedIndexHtml;
+        } catch (IOException e) {
+            Log.e("N3Control", "Could not load dashboard", e);
+            return "<h1>Error loading the dashboard</h1>".getBytes(StandardCharsets.UTF_8);
+        }
+    }
+
+    private byte[] readAsset(String name) throws IOException {
+        try (InputStream in = ctx.getAssets().open(name)) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-            cachedIndexHtml = bo.toByteArray();
-            return cachedIndexHtml;
-        } catch (Throwable t) {
-            return ("<h1>Error loading index.html: " + t + "</h1>").getBytes(StandardCharsets.UTF_8);
+            return bo.toByteArray();
         }
     }
 
@@ -174,12 +186,31 @@ public final class WebServer {
 
             if ("GET".equals(method) && ("/".equals(path) || "/index.html".equals(path))) {
                 sendResponse(out, "200 OK", "text/html; charset=utf-8", loadIndexHtml());
+            } else if ("GET".equals(method) && path.startsWith("/i18n/") && path.endsWith(".json")
+                    && LocaleHelper.isSupported(path.substring(6, path.length() - 5))) {
+                try {
+                    sendResponse(out, "200 OK", "application/json; charset=utf-8", readAsset(path.substring(1)));
+                } catch (IOException e) {
+                    Log.e("N3Control", "Could not load language catalog " + path, e);
+                    sendResponse(out, "500 Internal Server Error", "text/plain; charset=utf-8",
+                            "Could not load language catalog".getBytes(StandardCharsets.UTF_8));
+                }
             } else if ("GET".equals(method) && "/api/status".equals(path)) {
                 byte[] json = engine.getStatusJson().toString().getBytes(StandardCharsets.UTF_8);
                 sendResponse(out, "200 OK", "application/json; charset=utf-8", json);
             } else if ("POST".equals(method) && "/api/config".equals(path)) {
                 JSONObject req = new JSONObject(bodyStr.isEmpty() ? "{}" : bodyStr);
-                ConfigStore.Config updated = engine.updateConfig(req);
+                ConfigStore.Config updated;
+                try {
+                    updated = engine.updateConfig(req);
+                } catch (UncheckedIOException e) {
+                    Log.e("N3Control", "Could not persist language configuration", e);
+                    sendResponse(out, "500 Internal Server Error", "application/json; charset=utf-8",
+                            "{\"ok\":false,\"error\":\"Could not save the language setting\"}"
+                                    .getBytes(StandardCharsets.UTF_8));
+                    return;
+                }
+                if (req.has("language")) onLanguageConfigured.run();
                 JSONObject resp = new JSONObject();
                 resp.put("ok", true);
                 resp.put("config", ConfigStore.toJson(updated));

@@ -22,7 +22,7 @@ Meanwhile, the device already runs `tvQuickActions Free` (`dev.vodik7.tvquickact
 ## Decisions
 
 ### 1. Translucent Side-Sheet `Activity` (Variant B) over `WindowManager` `TYPE_APPLICATION_OVERLAY` (Variant A)
-- **Decision**: Implement `com.jmgo.n3control.QuickPanelActivity` using a translucent theme (`@android:style/Theme.DeviceDefault.Translucent.NoTitleBar` / `windowIsTranslucent=true`, `dimAmount=0.30f`), right-aligned (`Gravity.END | Gravity.CENTER_VERTICAL`), width `360dp`, margin `16dp`, rounded dark card background (`#EB0F172A` with subtle border `#3338BDF8`).
+- **Decision**: Implement `com.jmgo.n3control.QuickPanelActivity` using a translucent theme (`@android:style/Theme.Translucent.NoTitleBar` / `windowIsTranslucent=true`, `dimAmount=0.22f`), right-aligned (`Gravity.END | Gravity.CENTER_VERTICAL`), narrow **`280dp`** width with `24dp` right margin and `24dp` vertical margins, `18dp` rounded neutral charcoal glass card (`#EB23252A`, zero bright outer border) matching JMGO's native `PictureActivity` and Google TV's Quick Settings side panel.
 - **Rationale**:
   - Works over **every** screen on Android 14 (including protected `Settings` / `PermissionController` screens where `setHideOverlayWindows(true)` hides `TYPE_APPLICATION_OVERLAY`).
   - Requires **zero** `appops` setup.
@@ -62,13 +62,21 @@ To prevent the 2-second `ControlEngine.tick()` loop from reverting quick-panel e
 - **Picture Mode `< Preset >`**:
   - Cycles through the 6 calibrated presets (`dynamic`, `vivid`, `standard`, `movie`, `soft`, `office`), resolving SDR vs HDR10 ID via `JmgoBridge.isHdrPictureMode(curPm)` + `JmgoBridge.presetToModeId(preset, isHdr)` and applying `bridge.setPictureMode(ctx, id)` immediately.
   - If `psActiveNow && cfg.psProfileEnabled`, also updates `cfg.psPicturePreset = preset` via `updateConfig` so `handleSourceProfile` does not overwrite it on the next 2-second tick.
-- **Low Latency `[ ВЫКЛ ] / [ 14 мс ]`**:
-  - Applies `bridge.setLowLatencyMode(mode)` (`0` or `1`) immediately.
+- **Low Latency `< Выкл. | Низкая | Ультранизкая >` & Automatic Keystone/Zoom Save-Restore**:
+  - Cycles across all three projector hardware modes (`0` = Off / `Выкл.`, `1` = Low Latency / `Низкая` ~14 ms keystone-safe, `2` = Ultra-low Latency / `Ультранизкая` keystone bypassed) and applies `bridge.setLowLatencyMode(mode)` (`0..2`) immediately.
   - If `psActiveNow && cfg.psProfileEnabled`, also updates `cfg.psLowLatencyMode = mode` via `updateConfig` so `handleSourceProfile` preserves it.
+  - **Firmware workaround (`IJmGODlpManagerService` `getArray` tx `6` / `setArray` tx `5`)**: JMGO's `LowLatencyControl.setGameMode(2)` wipes 4-corner trapezoid (`FocusKeystonePolicy.restoreOriginalCoordinate`) and zoom (`ZoomAndMovePolicy.setZoomAndMoveDate`) without restoring them in `restoreFunction()`. `ControlEngine` continuously tracks live `getArray(0xA8)` (`int[8]` trapezoid) and `getArray(0xF9)` (`int[6]` zoom/move) in `ConfigStore` while `lowLatencyMode != 2` (and snapshots immediately before setting `mode = 2`), freezes the snapshot while `mode == 2`, and upon any `2 -> 1` or `2 -> 0` transition (quick panel, PS5 rollback, or stock JMGO Settings UI) re-applies `setArray(0xA8, trap)` followed by `setArray(0xF9, zoom)` both after `600 ms` and after `2300 ms` (once `DlpDisplayPolicy` finishes its `~1.8s` hardware bypass re-enable).
 
-### 5. D-Pad Ergonomics Without `WebView`
-- Every row uses programmatic `StateListDrawable` / focus listener matching the project's high-contrast focus ring (`#38BDF8` border/glow, dark slate fill).
-- Composite rows (`Brightness [- / +]` and `Picture Preset [< / >]`) focus as single full-width pill rows where `KEYCODE_DPAD_LEFT` / `KEYCODE_DPAD_RIGHT` step values directly and `KEYCODE_DPAD_UP` / `KEYCODE_DPAD_DOWN` move cleanly between vertical rows — zero focus traps and single-hand eyes-free operation.
+### 5. Native JMGO / Google TV Visual Language & D-Pad Ergonomics Without `WebView`
+- **Header (with live clock retained)**: Compact top section showing `JMGO N3 Control` on the left and the live `HH:mm` clock on the right (matching Google TV's sidebar clock), with `Свет: X.X lx · Google TV / PlayStation` subtitle directly underneath.
+- **JMGO Focus Inversion (`PictureActivity` pattern)**:
+  - Unfocused item rows use borderless rounded charcoal pills (`#CC32343A`, `14dp` radius) with light primary text (`#E8EAED`), muted secondary text (`#9AA0A6`), and Google/JMGO blue accent (`#5897FB` / `#3B82F6`).
+  - Focused item row fills completely with solid soft off-white (`#F1F3F4`) and dynamically inverts all child labels/chevrons inside that row to dark charcoal (`#1F1F1F` primary, `#444746` secondary, `#1D4ED8` active accent), matching JMGO's native «Изображение» menu.
+- **Native Control Patterns**:
+  - `Автояркость`: Single-line row with a custom-drawn pill toggle switch (`34dp x 18dp` track + `14dp` circular thumb, blue when ON, slate-gray when OFF).
+  - `Яркость лазера`: JMGO «Подсветка»-style slider card — top row displays label (+ subtle mode tag) and numeric value `1..10` on the right; bottom row draws a smooth continuous horizontal track with filled progress bar and circular blue thumb dot controlled via `DPAD_LEFT` / `DPAD_RIGHT`.
+  - `Режим изображения` & `Режим низкой задержки`: JMGO «Режим изображения» / «MEMC» chevron carousel cards — label (+ `SDR`/`HDR10` tag on picture mode) on the top line, and `<   Значение   >` on the bottom line with blue value text (`DPAD_LEFT` / `DPAD_RIGHT` / `OK` cycles options).
+  - `Закрепить X/10 (Y lx)` & `Все настройки дашборда`: Compact borderless JMGO action pills with the same solid-light focus inversion.
 
 ## Risks / Trade-offs
 

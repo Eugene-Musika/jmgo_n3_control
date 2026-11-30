@@ -44,9 +44,12 @@ public final class JmgoBridge {
     private static final String DLP_DESC = "com.jmgo.middleware.dlp.IJmGODlpManagerService";
     private static final int DLP_SET = 1;
     private static final int DLP_GET = 2;
+    private static final int DLP_SET_ARRAY = 5;
     private static final int DLP_GET_ARRAY = 6;
     public static final int IDX_BRIGHTNESS_MODE = 0x64;
     public static final int IDX_BRIGHTNESS_RGB = 0x6d;
+    public static final int IDX_TRAPEZOID_COORD = 0xa8;
+    public static final int IDX_ZOOM_AND_MOVE = 0xf9;
     public static final int IDX_BRIGHTNESS = 0x200;
 
     private static final String TV_SET_DESC = "com.jmgo.middleware.tv.IJmGOTvSettingService";
@@ -309,27 +312,85 @@ public final class JmgoBridge {
         return dlpGetInt(IDX_BRIGHTNESS_MODE);
     }
 
-    public String readLaserRgbSysfs() {
+    public int[] dlpGetArray(int idx) {
         IBinder b = dlp();
-        if (b == null) return "";
+        if (b == null) return null;
         Parcel data = Parcel.obtain();
         Parcel reply = Parcel.obtain();
         try {
             data.writeInterfaceToken(DLP_DESC);
-            data.writeInt(IDX_BRIGHTNESS_RGB);
+            data.writeInt(idx);
             b.transact(DLP_GET_ARRAY, data, reply, 0);
             reply.readException();
-            int[] rgb = reply.createIntArray();
-            if (rgb != null && rgb.length >= 3) {
-                return "R" + rgb[0] + " G" + rgb[1] + " B" + rgb[2];
-            }
-            return "";
+            return reply.createIntArray();
         } catch (Throwable t) {
-            return "";
+            synchronized (this) { dlpBinder = null; }
+            return null;
         } finally {
             data.recycle();
             reply.recycle();
         }
+    }
+
+    public boolean dlpSetArray(int idx, int[] values) {
+        if (values == null || values.length == 0) return false;
+        IBinder b = dlp();
+        if (b == null) return false;
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(DLP_DESC);
+            data.writeInt(idx);
+            data.writeIntArray(values);
+            b.transact(DLP_SET_ARRAY, data, reply, 0);
+            reply.readException();
+            return reply.readInt() >= 0;
+        } catch (Throwable t) {
+            synchronized (this) { dlpBinder = null; }
+            return false;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    public int[] getTrapezoidCorrection() {
+        int[] a = dlpGetArray(IDX_TRAPEZOID_COORD);
+        return (a != null && a.length >= 8 && a[2] > 0 && a[5] > 0) ? a : null;
+    }
+
+    public boolean setTrapezoidCorrection(int[] coords) {
+        if (coords == null || coords.length < 8) return false;
+        return dlpSetArray(IDX_TRAPEZOID_COORD, coords);
+    }
+
+    public int[] getZoomAndMove() {
+        int[] a = dlpGetArray(IDX_ZOOM_AND_MOVE);
+        return (a != null && a.length >= 6 && a[0] > 0) ? a : null;
+    }
+
+    public boolean setZoomAndMove(int[] zoom) {
+        if (zoom == null || zoom.length < 6) return false;
+        return dlpSetArray(IDX_ZOOM_AND_MOVE, zoom);
+    }
+
+    public static boolean isFlatTrapezoid(int[] c) {
+        if (c == null || c.length < 8) return true;
+        return c[0] == 0 && c[1] == 0 && c[3] == 0 && c[4] == 0
+                && c[2] > 0 && c[5] > 0 && c[2] == c[6] && c[5] == c[7];
+    }
+
+    public static boolean isDefaultZoom(int[] z) {
+        if (z == null || z.length < 6) return true;
+        return z[0] == 100 && z[1] == 0 && z[2] == 0 && z[4] == 0 && z[5] == 0;
+    }
+
+    public String readLaserRgbSysfs() {
+        int[] rgb = dlpGetArray(IDX_BRIGHTNESS_RGB);
+        if (rgb != null && rgb.length >= 3) {
+            return "R" + rgb[0] + " G" + rgb[1] + " B" + rgb[2];
+        }
+        return "";
     }
 
     public Integer tvSettingGet(int funcId, int def) {
@@ -533,25 +594,13 @@ public final class JmgoBridge {
         return tvSrcIsHdmi;
     }
 
-    public static String pictureModeLabel(int mode, boolean ru) {
+    static String pictureModeKey(int mode) {
         switch (mode) {
-            case 0: return ru ? "Динамический (SDR)" : "Dynamic (SDR)";
-            case 22: return ru ? "Динамический (HDR10)" : "Dynamic (HDR10)";
-            case 3: return ru ? "Яркий / Vivid (SDR)" : "Vivid (SDR)";
-            case 16: return ru ? "Яркий / Vivid (HDR10)" : "Vivid (HDR10)";
-            case 7: return ru ? "Стандартный (SDR)" : "Standard (SDR)";
-            case 17: return ru ? "Стандартный (HDR10)" : "Standard (HDR10)";
-            case 9: return ru ? "Кино / Movie (SDR)" : "Movie (SDR)";
-            case 19: return ru ? "Кино / Movie (HDR10)" : "Movie (HDR10)";
-            case 11: return ru ? "Мягкий / Soft (SDR)" : "Soft (SDR)";
-            case 18: return ru ? "Мягкий / Soft (HDR10)" : "Soft (HDR10)";
-            case 2: return ru ? "Офис / Спорт (SDR)" : "Office / Sport (SDR)";
-            case 21: return ru ? "Офис / Спорт (HDR10)" : "Office / Sport (HDR10)";
-            case 10: return ru ? "Игра / Game (SDR)" : "Game (SDR)";
-            case 20: return ru ? "Игра / Game (HDR10)" : "Game (HDR10)";
-            case 4: return ru ? "Улица / Outdoor (SDR)" : "Outdoor (SDR)";
-            case 23: return ru ? "Улица / Outdoor (HDR10)" : "Outdoor (HDR10)";
-            default: return mode < 0 ? "—" : ("ID " + mode);
+            case 10:
+            case 20: return "game";
+            case 4:
+            case 23: return "outdoor";
+            default: return modeIdToPreset(mode);
         }
     }
 

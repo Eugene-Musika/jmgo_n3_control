@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JMGO N3 Control</string>
+    <string name="quick_panel_label">Panel rápido de JMGO</string>
+    <string name="calibration_caption">%1$s · [Atrás para cancelar]</string>
+    <string name="calibration_in_progress">Calibrando…</string>
+    <string name="calibration_stage_1">Paso 1/5: Pantalla oscura (1/10)…</string>
+    <string name="calibration_stage_2" formatted="false">Paso 2/5: Gris al 50% (10/10)…</string>
+    <string name="calibration_stage_3">Paso 3/5: Color cálido (10/10)…</string>
+    <string name="calibration_stage_4">Paso 4/5: Color frío (10/10)…</string>
+    <string name="calibration_stage_5" formatted="false">Paso 5/5: Blanco al 100% (10/10)…</string>
+    <string name="picture_mode_game">Juego</string>
+    <string name="picture_mode_outdoor">Exterior</string>
+    <string name="picture_mode_id">ID %1$d</string>
+    <string name="picture_mode_dynamic">Dinámico</string>
+    <string name="picture_mode_vivid">Vívido</string>
+    <string name="picture_mode_standard">Estándar</string>
+    <string name="picture_mode_movie">Cine</string>
+    <string name="picture_mode_soft">Suave</string>
+    <string name="picture_mode_office">Oficina</string>
+    <string name="laser_brightness">Brillo del láser</string>
+    <string name="auto_brightness">Brillo automático</string>
+    <string name="picture_mode">Modo de imagen</string>
+    <string name="low_latency">Baja latencia</string>
+    <string name="open_dashboard">Abrir todos los ajustes</string>
+    <string name="latency_off">No</string>
+    <string name="latency_low">Baja</string>
+    <string name="latency_ultra">Ultrabaja</string>
+    <string name="latency_hint_low">~14 ms · con corrección trapezoidal</string>
+    <string name="latency_hint_ultra">Sin corrección trapezoidal</string>
+    <string name="source_ps">PlayStation (HDMI)</string>
+    <string name="source_gtv">Google TV</string>
+    <string name="lux_value">%1$.1f lx</string>
+    <string name="panel_telemetry">Luz: %1$s · %2$s</string>
+    <string name="brightness_preview">Brillo del láser · prueba</string>
+    <string name="brightness_ps_offset">Brillo del láser (%1$+d PS)</string>
+    <string name="pin_saved">✓ Guardado en la curva</string>
+    <string name="pin_saved_detail">Puntos automáticos recalculados</string>
+    <string name="pin_brightness_lux">Fijar %1$d/10 a %2$s</string>
+    <string name="pin_brightness">Fijar %1$d/10 para la luz actual</string>
+    <string name="pin_recalculate_ps">Recalcular curva (base %1$d/10 + PS)</string>
+    <string name="pin_recalculate">Recalcular la curva para la sala</string>
+    <string name="notification_status">Brillo automático y perfil HDMI de PlayStation activos</string>
+</resources>

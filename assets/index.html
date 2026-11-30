@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,7 +11,7 @@
     padding: 18px;
     background: #0b1120;
     color: #e2e8f0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
     line-height: 1.45;
   }
   .wrap { max-width: 1120px; margin: 0 auto; }
@@ -132,6 +132,8 @@
     gap: 10px; padding: 9px 0; border-bottom: 1px solid #1e293b;
   }
   .row:last-child { border-bottom: none; }
+  .top-right, .row > *, .panel { min-width: 0; max-width: 100%; }
+  .control-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .row-label { font-size: 14px; color: #cbd5e1; }
   .hint { font-size: 12px; color: #64748b; margin-top: 2px; }
 
@@ -140,6 +142,7 @@
     border: 1px solid #334155; border-radius: 8px;
     padding: 8px 14px; font-size: 13px; font-weight: 600;
     cursor: pointer;
+    max-width: 100%; overflow-wrap: anywhere;
     transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
   }
   button:hover { background: #334155; }
@@ -282,40 +285,39 @@
       <div class="logo">N3</div>
       <div>
         <div class="title">JMGO N3 Control</div>
-        <div class="subtitle">Умная автояркость (GLS6152C) + игровой автопрофиль PlayStation (HDMI)</div>
+        <div class="subtitle" data-i18n="subtitle"></div>
       </div>
     </div>
     <div class="top-right">
       <span class="toast" id="saveToast"></span>
-      <button type="button" class="url-btn url-on" id="btnLanToggle" onclick="toggleLanAccess()">
-        🌐 URL: Вкл · http://127.0.0.1:8788
-      </button>
+      <button type="button" class="url-btn url-on" id="btnLanToggle" onclick="toggleLanAccess()"></button>
     </div>
   </div>
 
   <div class="perm-alert" id="permAlert"></div>
+  <div id="localeError" class="perm-alert" role="alert"></div>
 
   <!-- Live Telemetry -->
   <div class="grid4">
     <div class="metric-card">
-      <div class="metric-label">Внешний свет (чистый)</div>
+      <div class="metric-label" data-i18n="ambient_light"></div>
       <div class="metric-val" id="mEffLux">— lx</div>
-      <div class="metric-sub" id="mRawLux">Датчик: — lx (засветка экрана: — lx)</div>
+      <div class="metric-sub" id="mRawLux">—</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Яркость лазера</div>
+      <div class="metric-label" data-i18n="laser_brightness"></div>
       <div class="metric-val" id="mBrt">— / 10</div>
-      <div class="metric-sub" id="mBrtSub">База по свету: —</div>
+      <div class="metric-sub" id="mBrtSub">—</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Активный источник</div>
+      <div class="metric-label" data-i18n="active_source"></div>
       <div class="metric-val" id="mSource"><span class="badge badge-gtv">Google TV</span></div>
-      <div class="metric-sub" id="mSourceSub">Пакет: —</div>
+      <div class="metric-sub" id="mSourceSub">—</div>
     </div>
     <div class="metric-card">
-      <div class="metric-label">Режим и задержка</div>
+      <div class="metric-label" data-i18n="mode_and_latency"></div>
       <div class="metric-val" style="font-size:18px; margin-top:8px;" id="mPic">—</div>
-      <div class="metric-sub" id="mLatency">Low Latency: —</div>
+      <div class="metric-sub" id="mLatency">—</div>
     </div>
   </div>
 
@@ -323,38 +325,34 @@
     <!-- Auto-Brightness Panel -->
     <div class="panel">
       <h2>
-        <span>1. Автояркость по чекпоинтам</span>
-        <button type="button" class="toggle-pill toggle-on" id="btnAutoEn" onclick="toggleAutoEn()">● Вкл.</button>
+        <span data-i18n="auto_panel"></span>
+        <button type="button" class="toggle-pill toggle-on" id="btnAutoEn" onclick="toggleAutoEn()"></button>
       </h2>
 
-      <p class="hint" style="margin-top:0;">
-        Стрелки пульта свободно перемещают фокус без вызова клавиатуры. Нажмите OK на любом значении, чтобы изменить его.
-      </p>
+      <p class="hint" style="margin-top:0;" data-i18n="remote_hint"></p>
 
       <div class="quick-cal-box">
         <div class="quick-cal-title">
-          <span>🎯 Подстроить кривую под текущий свет</span>
-          <span style="color:#38bdf8; font-weight:700;" id="qcCurLux">Сейчас: — lx</span>
+          <span data-i18n="curve_heading"></span>
+          <span style="color:#38bdf8; font-weight:700;" id="qcCurLux">— lx</span>
         </div>
-        <div class="hint">
-          Закрепляет текущую точку как <b>📌 Ручную</b> и пересчитывает все <b>⟳ Авто</b>-точки. Ваши другие ручные точки не меняются.
-        </div>
+        <div class="hint" data-i18n="curve_hint"></div>
         <div class="quick-cal-controls">
-          <span style="font-size:13px; color:#cbd5e1;">Желаемая яркость сейчас:</span>
+          <span style="font-size:13px; color:#cbd5e1;" data-i18n="desired_brightness"></span>
           <button type="button" class="num-pill" id="btnQcLevel"
                   onclick="editQuickCalLevel()">6 / 10</button>
           <button type="button" class="btn-primary" id="btnQcApply"
-                  onclick="applyQuickRecalc()">Применить и пересчитать</button>
+                  onclick="applyQuickRecalc()" data-i18n="apply_recalculate"></button>
         </div>
       </div>
 
       <table>
         <thead>
           <tr>
-            <th>Тип</th>
-            <th>От света (lx)</th>
-            <th>Яркость</th>
-            <th style="width:22%;">Шкала</th>
+            <th data-i18n="checkpoint_type"></th>
+            <th data-i18n="checkpoint_lux"></th>
+            <th data-i18n="checkpoint_brightness"></th>
+            <th style="width:22%;" data-i18n="checkpoint_scale"></th>
             <th></th>
           </tr>
         </thead>
@@ -362,56 +360,56 @@
       </table>
 
       <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-        <button type="button" id="btnAddCp" onclick="addCheckpoint()">+ Ручная точка</button>
-        <button type="button" id="btnResetCp" onclick="resetDefaultCheckpoints()">Сбросить всё к авто</button>
+        <button type="button" id="btnAddCp" onclick="addCheckpoint()" data-i18n="add_checkpoint"></button>
+        <button type="button" id="btnResetCp" onclick="resetDefaultCheckpoints()" data-i18n="reset_checkpoints"></button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Переход между чекпоинтами</div>
-          <div class="hint">По ступеням — чёткие пороги; Плавно — интерполяция</div>
+          <div class="row-label" data-i18n="interpolation"></div>
+          <div class="hint" data-i18n="interpolation_hint"></div>
         </div>
         <button type="button" class="select-pill" id="btnInterp" onclick="openSelectModal('interp')">
-          <span id="lblInterp">По ступеням</span><span class="select-caret">▼</span>
+          <span id="lblInterp"></span><span class="select-caret">▼</span>
         </button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Плавность смены яркости (сек на 1/10)</div>
-          <div class="hint">Меняет яркость по 1/10 за шаг вместо резких скачков (0 с — сразу)</div>
+          <div class="row-label" data-i18n="ramp"></div>
+          <div class="hint" data-i18n="ramp_hint"></div>
         </div>
         <button type="button" class="num-pill" id="btnRamp"
-                onclick="editScalar('ramp', 'Плавность смены яркости (сек на шаг 1/10)', 0, 15, 1, 'с')">4 с</button>
+                onclick="editScalar('ramp', 'ramp', 0, 15, 1, 'seconds')">—</button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Гистерезис порогов (lx)</div>
-          <div class="hint">Шаг АЦП датчика ~6 lx — против качелей рекомендуется ≥ 3.5 lx</div>
+          <div class="row-label" data-i18n="hysteresis"></div>
+          <div class="hint" data-i18n="hysteresis_hint"></div>
         </div>
         <button type="button" class="num-pill" id="btnHyst"
-                onclick="editScalar('hyst', 'Гистерезис порогов (lx)', 0, 30, 0.5, 'lx')">3.5 lx</button>
+                onclick="editScalar('hyst', 'hysteresis', 0, 30, 0.5, 'lx')">3.5 lx</button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Окно сглаживания датчика (сек)</div>
-          <div class="hint">Отсекает вспышки в кино и усредняет шаг датчика 6 lx</div>
+          <div class="row-label" data-i18n="smoothing"></div>
+          <div class="hint" data-i18n="smoothing_hint"></div>
         </div>
         <button type="button" class="num-pill" id="btnSmooth"
-                onclick="editScalar('smooth', 'Окно сглаживания датчика (сек)', 4, 60, 2, 'с')">12 с</button>
+                onclick="editScalar('smooth', 'smoothing', 4, 60, 2, 'seconds')">—</button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Поправка самозасветки на 10/10 (lx)</div>
-          <div class="hint">Калибровка тестирует полноэкранный серый, RGB-цвета и 100% белый</div>
+          <div class="row-label" data-i18n="reflection"></div>
+          <div class="hint" data-i18n="reflection_hint"></div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center;">
+        <div class="control-group">
           <button type="button" class="num-pill" id="btnRefl"
-                  onclick="editScalar('refl', 'Поправка самозасветки на 10/10 (lx)', 0, 50, 0.1, 'lx')">1.5 lx</button>
-          <button type="button" id="btnCalib" onclick="startCalibration()">Калибровать (14с)</button>
+                  onclick="editScalar('refl', 'reflection', 0, 50, 0.1, 'lx')">1.5 lx</button>
+          <button type="button" id="btnCalib" onclick="startCalibration()"></button>
         </div>
       </div>
     </div>
@@ -419,123 +417,129 @@
     <!-- PlayStation Profile Panel -->
     <div class="panel">
       <h2>
-        <span>2. Профиль PlayStation (HDMI)</span>
-        <button type="button" class="toggle-pill toggle-on" id="btnPsEn" onclick="togglePsEn()">● Вкл.</button>
+        <span data-i18n="ps_panel"></span>
+        <button type="button" class="toggle-pill toggle-on" id="btnPsEn" onclick="togglePsEn()"></button>
       </h2>
 
-      <p class="hint" style="margin-top:0;">
-        При переключении на PlayStation автоматически поднимает яркость, ставит игровой пресет картинки и Low Latency, а при возврате в Google TV откатывает всё назад.
-      </p>
+      <p class="hint" style="margin-top:0;" data-i18n="ps_hint"></p>
 
       <div class="row">
         <div>
-          <div class="row-label">Прибавка яркости для PS</div>
-          <div class="hint">Прибавляется к автояркости (потолок 10/10 — без шумного Boost)</div>
+          <div class="row-label" data-i18n="ps_offset"></div>
+          <div class="hint" data-i18n="ps_offset_hint"></div>
         </div>
         <button type="button" class="select-pill" id="btnPsOffset" onclick="openSelectModal('psOffset')">
-          <span id="lblPsOffset">+2 ступени</span><span class="select-caret">▼</span>
+          <span id="lblPsOffset"></span><span class="select-caret">▼</span>
         </button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Режим изображения на PS</div>
-          <div class="hint">Автоматически выбирает нужный ID для SDR и HDR10 сигнала</div>
+          <div class="row-label" data-i18n="ps_preset"></div>
+          <div class="hint" data-i18n="ps_preset_hint"></div>
         </div>
         <button type="button" class="select-pill" id="btnPsPreset" onclick="openSelectModal('psPreset')">
-          <span id="lblPsPreset">Динамический (Dynamic)</span><span class="select-caret">▼</span>
+          <span id="lblPsPreset"></span><span class="select-caret">▼</span>
         </button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Режим низкой задержки (Low Latency)</div>
-          <div class="hint">«Низкая задержка» (~14 мс) сохраняет коррекцию трапеции</div>
+          <div class="row-label" data-i18n="low_latency"></div>
+          <div class="hint" data-i18n="ps_latency_hint"></div>
         </div>
         <button type="button" class="select-pill" id="btnPsLl" onclick="openSelectModal('psLl')">
-          <span id="lblPsLl">Низкая задержка (Low Latency)</span><span class="select-caret">▼</span>
+          <span id="lblPsLl"></span><span class="select-caret">▼</span>
         </button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Триггер HDMI-входа</div>
-          <div class="hint">На каком входе включать профиль PlayStation</div>
+          <div class="row-label" data-i18n="hdmi_trigger"></div>
+          <div class="hint" data-i18n="hdmi_trigger_hint"></div>
         </div>
         <button type="button" class="select-pill" id="btnPsFilter" onclick="openSelectModal('psFilter')">
-          <span id="lblPsFilter">Любой HDMI (HDMI 1 / HDMI 2)</span><span class="select-caret">▼</span>
+          <span id="lblPsFilter"></span><span class="select-caret">▼</span>
         </button>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Сохранённый профиль отката Google TV</div>
-          <div class="hint" id="rbInfo">Режим: — · Задержка: —</div>
+          <div class="row-label" data-i18n="rollback_title"></div>
+          <div class="hint" id="rbInfo">—</div>
         </div>
       </div>
 
       <div class="row">
         <div>
-          <div class="row-label">Проверка переключения вручную</div>
-          <div class="hint">Можно протестировать профиль PS5 и откат прямо сейчас</div>
+          <div class="row-label" data-i18n="simulation"></div>
+          <div class="hint" data-i18n="simulation_hint"></div>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" id="simAuto" onclick="setSim('auto')">Авто</button>
-          <button type="button" id="simPs5" onclick="setSim('ps5')">Тест PS5</button>
-          <button type="button" id="simGtv" onclick="setSim('gtv')">Тест GTV</button>
+        <div class="control-group">
+          <button type="button" id="simAuto" onclick="setSim('auto')" data-i18n="automatic"></button>
+          <button type="button" id="simPs5" onclick="setSim('ps5')" data-i18n="test_ps5"></button>
+          <button type="button" id="simGtv" onclick="setSim('gtv')" data-i18n="test_gtv"></button>
         </div>
       </div>
 
+      <div class="row">
+        <div>
+          <div class="row-label" id="languageTitle" data-i18n="language"></div>
+          <div class="hint" data-i18n="language_hint"></div>
+        </div>
+        <button type="button" class="select-pill" id="btnLanguage" onclick="openSelectModal('language')"
+                aria-labelledby="languageTitle lblLanguage">
+          <span id="lblLanguage"></span><span class="select-caret">▼</span>
+        </button>
+      </div>
       <div class="actions-bar">
-        <button type="button" class="btn-primary" onclick="saveAllConfig()">Сохранить настройки</button>
+        <button type="button" class="btn-primary" onclick="saveAllConfig()" data-i18n="save_settings"></button>
       </div>
     </div>
   </div>
 
   <!-- Event Log -->
   <div class="panel" style="margin-bottom:20px;">
-    <h2><span>Журнал событий (реальное время)</span></h2>
-    <div class="logbox" id="logBox">Загрузка…</div>
+    <h2><span data-i18n="log_title"></span></h2>
+    <div class="logbox" id="logBox"></div>
   </div>
 </div>
 
 <!-- TV-Friendly Number Editor Modal (no auto-keyboard on focus!) -->
 <div class="modal-backdrop" id="numModal" onclick="onBackdropClick(event, 'numModal')">
   <div class="modal-card">
-    <div class="modal-title" id="nmTitle">Изменить значение</div>
-    <div class="modal-range" id="nmRange">Стрелки ◀ / ▶ меняют шаг, OK подтверждает</div>
+    <div class="modal-title" id="nmTitle"></div>
+    <div class="modal-range" id="nmRange"></div>
     <div class="stepper-row">
       <button type="button" class="step-btn" id="nmMinus" onclick="stepModal(-1)">−</button>
       <button type="button" class="step-val-btn" id="nmCenterVal" onclick="commitNumModal()">0</button>
       <button type="button" class="step-btn" id="nmPlus" onclick="stepModal(1)">+</button>
     </div>
     <div class="kbd-row">
-      <button type="button" id="nmShowKbdBtn" onclick="openModalKeyboard()">⌨ Ввести цифрами</button>
-      <input type="text" inputmode="decimal" class="kbd-input" id="nmTextInput" />
+      <button type="button" id="nmShowKbdBtn" onclick="openModalKeyboard()" data-i18n="enter_digits"></button>
+      <input type="text" inputmode="decimal" class="kbd-input" id="nmTextInput" aria-labelledby="nmTitle" />
     </div>
     <div class="modal-actions">
-      <button type="button" onclick="closeAnyModal()">Отмена</button>
-      <button type="button" class="btn-primary" id="nmApplyBtn" onclick="commitNumModal()">Готово</button>
+      <button type="button" onclick="closeAnyModal()" data-i18n="cancel"></button>
+      <button type="button" class="btn-primary" id="nmApplyBtn" onclick="commitNumModal()" data-i18n="done"></button>
     </div>
   </div>
 </div>
 
 <!-- Fullscreen Test Sheet Overlay when calibrating inside TV WebView -->
 <div id="calibOverlay">
-  <div id="calibOverlayCaption">Калибровка…</div>
+  <div id="calibOverlayCaption"></div>
 </div>
 
 <!-- Confirm Disable Remote LAN Access Modal -->
 <div class="modal-backdrop" id="lanConfirmModal" onclick="onBackdropClick(event, 'lanConfirmModal')">
   <div class="modal-card">
-    <div class="modal-title">Отключить удалённый доступ по URL?</div>
-    <div class="modal-range" style="margin-bottom:16px;">
-      Веб-интерфейс в браузере на ПК/телефоне перестанет открываться (порт 8788 закроется в сети Wi‑Fi). Включить доступ обратно можно в любой момент в приложении на самом проекторе.
-    </div>
+    <div class="modal-title" data-i18n="lan_confirm_title"></div>
+    <div class="modal-range" style="margin-bottom:16px;" data-i18n="lan_confirm_hint"></div>
     <div class="modal-actions">
-      <button type="button" id="lanCancelBtn" onclick="closeAnyModal()">Отмена</button>
+      <button type="button" id="lanCancelBtn" onclick="closeAnyModal()" data-i18n="cancel"></button>
       <button type="button" class="btn-danger" id="lanConfirmOffBtn" style="padding:8px 14px;"
-              onclick="confirmDisableLan()">Выключить доступ по сети</button>
+              onclick="confirmDisableLan()" data-i18n="lan_disable"></button>
     </div>
   </div>
 </div>
@@ -543,66 +547,136 @@
 <!-- TV-Friendly Select Option Modal (Up/Down never hijacked on main page!) -->
 <div class="modal-backdrop" id="selModal" onclick="onBackdropClick(event, 'selModal')">
   <div class="modal-card">
-    <div class="modal-title" id="smTitle">Выберите вариант</div>
-    <div class="modal-range">Выберите пультом ▲ / ▼ и нажмите OK</div>
+    <div class="modal-title" id="smTitle"></div>
+    <div class="modal-range" data-i18n="select_hint"></div>
     <div class="opt-list" id="smList"></div>
     <div class="modal-actions">
-      <button type="button" onclick="closeAnyModal()">Отмена</button>
+      <button type="button" onclick="closeAnyModal()" data-i18n="cancel"></button>
     </div>
   </div>
 </div>
 
 <script>
+const NATIVE_LANGUAGE_NAMES = {
+  en: 'English', ru: '\u0420\u0443\u0441\u0441\u043A\u0438\u0439', 'zh-Hans': '简体中文',
+  es: 'Español', de: 'Deutsch', fr: 'Français',
+};
+const catalogs = new Map();
+let activeLanguage;
+let english = {};
+let messages = {};
+let numberFormat;
+let decimalFormat;
+let statusRequest = 0;
+let languageSaving = false;
+
+async function loadCatalog(tag) {
+  if (!catalogs.has(tag)) {
+    const request = fetch(`/i18n/${tag}.json`).then(r => {
+      if (!r.ok) throw new Error(`Catalog ${tag}: HTTP ${r.status}`);
+      return r.json();
+    }).catch(error => {
+      catalogs.delete(tag);
+      throw error;
+    });
+    catalogs.set(tag, request);
+  }
+  return catalogs.get(tag);
+}
+
+function t(key, args = []) {
+  const text = messages[key] || english[key];
+  if (typeof text !== 'string') {
+    console.error(`Missing localization: ${key}`);
+    return english.text_unavailable || 'Text unavailable';
+  }
+  return text.replace(/\{(\d+)\}/g, (_, pos) => args[pos] ?? '—');
+}
+
+function number(value) {
+  return numberFormat.format(value);
+}
+
+function decimal(value) {
+  return decimalFormat.format(value);
+}
+
+function setText(id, text) {
+  document.getElementById(id).textContent = text;
+}
+
+function reportLocaleError(msg) {
+  const alert = document.getElementById('localeError');
+  alert.textContent = msg;
+  alert.style.display = msg ? 'block' : 'none';
+}
+
+function applyLanguage(tag, catalog) {
+  if (tag === activeLanguage) return;
+  activeLanguage = tag;
+  messages = catalog;
+  document.documentElement.lang = tag;
+  numberFormat = new Intl.NumberFormat(tag, { useGrouping: false, maximumFractionDigits: 2 });
+  decimalFormat = new Intl.NumberFormat(tag, {
+    useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1,
+  });
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  syncLanButton();
+  syncToggleBtn('btnAutoEn', autoEn);
+  syncToggleBtn('btnPsEn', psEn);
+  syncScalarButtons();
+  syncSelectButtons();
+  const prevFocus = document.activeElement?.id;
+  renderCheckpoints();
+  if (selModalCtx) renderSelectOptions(selModalCtx.key);
+  if (numModalCtx) updateNumModalLabels();
+  if (prevFocus) document.getElementById(prevFocus)?.focus({ preventScroll: true });
+}
+
 const SELECT_DEFS = {
+  language: {
+    title: 'language',
+    btnId: 'btnLanguage', lblId: 'lblLanguage',
+    options: ['auto', ...Object.keys(NATIVE_LANGUAGE_NAMES)].map(value => ({ value })),
+  },
   interp: {
-    title: 'Переход между чекпоинтами',
+    title: 'interpolation',
     btnId: 'btnInterp', lblId: 'lblInterp',
     options: [
-      { value: 'step', label: 'По ступеням' },
-      { value: 'linear', label: 'Плавно (линейно)' }
+      { value: 'step', label: 'interpolation_step' },
+      { value: 'linear', label: 'interpolation_linear' }
     ]
   },
   psOffset: {
-    title: 'Прибавка яркости для PS',
+    title: 'ps_offset',
     btnId: 'btnPsOffset', lblId: 'lblPsOffset',
-    options: [
-      { value: '0', label: '0 (без прибавки)' },
-      { value: '1', label: '+1 ступень' },
-      { value: '2', label: '+2 ступени' },
-      { value: '3', label: '+3 ступени' },
-      { value: '4', label: '+4 ступени' },
-      { value: '-1', label: '−1 ступень' }
-    ]
+    options: ['0', '1', '2', '3', '4', '-1'].map(value => ({ value }))
   },
   psPreset: {
-    title: 'Режим изображения на PS',
+    title: 'ps_preset',
     btnId: 'btnPsPreset', lblId: 'lblPsPreset',
     options: [
-      { value: 'dynamic', label: 'Динамический (Dynamic)' },
-      { value: 'vivid', label: 'Яркий (Vivid)' },
-      { value: 'standard', label: 'Стандартный (Standard)' },
-      { value: 'movie', label: 'Кино (Movie)' },
-      { value: 'soft', label: 'Мягкий (Soft)' },
-      { value: 'office', label: 'Офис / Спорт' },
-      { value: 'keep', label: 'Не менять' }
+      ...['dynamic', 'vivid', 'standard', 'movie', 'soft', 'office']
+        .map(value => ({ value, label: `picture_mode_${value}` })),
+      { value: 'keep', label: 'keep' }
     ]
   },
   psLl: {
-    title: 'Режим низкой задержки (Low Latency)',
+    title: 'low_latency',
     btnId: 'btnPsLl', lblId: 'lblPsLl',
     options: [
-      { value: '1', label: 'Низкая задержка (Low Latency)' },
-      { value: '2', label: 'Сверхнизкая (отключает трапецию)' },
-      { value: '0', label: 'Выкл.' },
-      { value: '-1', label: 'Не менять' }
+      { value: '1', label: 'latency_low_full' },
+      { value: '2', label: 'latency_ultra_hint' },
+      { value: '0', label: 'latency_off' },
+      { value: '-1', label: 'keep' }
     ]
   },
   psFilter: {
-    title: 'Триггер HDMI-входа',
+    title: 'hdmi_trigger',
     btnId: 'btnPsFilter', lblId: 'lblPsFilter',
     options: [
-      { value: 'any_hdmi', label: 'Любой HDMI (HDMI 1 / HDMI 2)' },
-      { value: 'hdmi2_only', label: 'Только HDMI 2 (PS5)' }
+      { value: 'any_hdmi', label: 'any_hdmi' },
+      { value: 'hdmi2_only', label: 'hdmi2_only' }
     ]
   }
 };
@@ -616,6 +690,7 @@ let quickCalLevel = 6;
 let quickCalTouched = false;
 let scalarValues = { ramp: 4, hyst: 3.5, smooth: 12, refl: 1.5 };
 let selectValues = {
+  language: 'auto',
   interp: 'step',
   psOffset: '2',
   psPreset: 'dynamic',
@@ -649,8 +724,8 @@ function syncLanButton() {
   if (!b) return;
   b.className = 'url-btn ' + (lanEn ? 'url-on' : 'url-off');
   b.textContent = lanEn
-    ? ('🌐 URL: Вкл · http://' + latestIp + ':8788')
-    : '🔒 URL по сети: Выкл (только на ТВ)';
+    ? t('lan_on', [`http://${latestIp}:8788`])
+    : t('lan_off');
 }
 
 function toggleLanAccess() {
@@ -677,7 +752,7 @@ function confirmDisableLan() {
 function syncToggleBtn(id, on) {
   const b = document.getElementById(id);
   b.className = 'toggle-pill ' + (on ? 'toggle-on' : 'toggle-off');
-  b.textContent = on ? '● Вкл.' : '○ Выкл.';
+  b.textContent = on ? t('toggle_on') : t('toggle_off');
 }
 
 function toggleAutoEn() {
@@ -694,10 +769,10 @@ function togglePsEn() {
 
 function syncScalarButtons() {
   document.getElementById('btnRamp').textContent =
-    Math.round(scalarValues.ramp) === 0 ? '0 с (сразу)' : (Math.round(scalarValues.ramp) + ' с');
-  document.getElementById('btnHyst').textContent = scalarValues.hyst + ' lx';
-  document.getElementById('btnSmooth').textContent = Math.round(scalarValues.smooth) + ' с';
-  document.getElementById('btnRefl').textContent = scalarValues.refl + ' lx';
+    Math.round(scalarValues.ramp) === 0 ? t('ramp_instant') : t('seconds_value', [number(Math.round(scalarValues.ramp))]);
+  document.getElementById('btnHyst').textContent = number(scalarValues.hyst) + ' lx';
+  document.getElementById('btnSmooth').textContent = t('seconds_value', [number(Math.round(scalarValues.smooth))]);
+  document.getElementById('btnRefl').textContent = number(scalarValues.refl) + ' lx';
   document.getElementById('btnQcLevel').textContent = quickCalLevel + ' / 10';
 }
 
@@ -706,8 +781,18 @@ function syncSelectButtons() {
     const def = SELECT_DEFS[key];
     const cur = String(selectValues[key]);
     const found = def.options.find(o => o.value === cur) || def.options[0];
-    document.getElementById(def.lblId).textContent = found.label;
+    document.getElementById(def.lblId).textContent = selectLabel(key, found);
   });
+}
+
+function selectLabel(key, opt) {
+  if (key === 'language') return opt.value === 'auto' ? t('automatic') : NATIVE_LANGUAGE_NAMES[opt.value];
+  if (key === 'psOffset') {
+    const steps = Number(opt.value);
+    if (!steps) return t('offset_none');
+    return t(Math.abs(steps) === 1 ? 'offset_one' : 'offset_steps', [`${steps > 0 ? '+' : '−'}${number(Math.abs(steps))}`]);
+  }
+  return t(opt.label);
 }
 
 function renderCheckpoints() {
@@ -728,22 +813,23 @@ function renderCheckpoints() {
     <tr class="${rowCls}">
       <td>
         <button type="button" class="type-pill ${cp.manual ? 'type-manual' : 'type-auto'}"
-                id="cpType_${i}" title="Переключить Авто / Ручная точка"
-                onclick="toggleCpManual(${i})">${cp.manual ? '📌 Ручн.' : '⟳ Авто'}</button>
+                id="cpType_${i}" data-i18n-title="toggle_checkpoint"
+                onclick="toggleCpManual(${i})">${esc(t(cp.manual ? 'checkpoint_manual' : 'checkpoint_auto'))}</button>
       </td>
       <td>
         <button type="button" class="num-pill" id="cpLux_${i}"
-                onclick="editCp(${i}, 'lux')">${cp.lux} lx</button>
+                onclick="editCp(${i}, 'lux')">${number(cp.lux)} lx</button>
       </td>
       <td>
         <button type="button" class="num-pill" id="cpLvl_${i}"
                 onclick="editCp(${i}, 'level')">${cp.level} / 10</button>
       </td>
       <td><div class="cp-bar-wrap"><div class="cp-bar" style="width:${cp.level * 10}%"></div></div></td>
-      <td>${checkpoints.length > 1 ? `<button type="button" class="btn-danger" onclick="removeCp(${i})">✕</button>` : ''}</td>
+      <td>${checkpoints.length > 1 ? `<button type="button" class="btn-danger" data-i18n-title="delete_checkpoint" onclick="removeCp(${i})">✕</button>` : ''}</td>
     </tr>
   `;
   }).join('');
+  tbody.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
 }
 
 function toggleCpManual(idx) {
@@ -759,7 +845,7 @@ function toggleCpManual(idx) {
 
 function editQuickCalLevel() {
   openNumModal({
-    title: 'Желаемая яркость при текущем освещении комнаты',
+    title: 'desired_brightness_modal',
     value: quickCalLevel,
     min: 1, max: 10, step: 1, unit: '/ 10',
     returnFocusId: 'btnQcLevel',
@@ -781,11 +867,14 @@ async function applyQuickRecalc() {
     const j = await r.json();
     if (j.ok && j.config) {
       loadConfigIntoForm(j.config);
-      showToast('Кривая пересчитана ✓');
+      showToast(t('curve_success'));
       pollStatus();
+    } else {
+      throw new Error(`Recalculation failed: HTTP ${r.status}`);
     }
   } catch (e) {
-    showToast('Ошибка пересчёта');
+    console.error(e);
+    showToast(t('curve_error'));
   }
 }
 
@@ -800,13 +889,13 @@ function openNumModal(opts) {
     max: opts.max,
     step: opts.step,
     unit: opts.unit || '',
+    title: opts.title,
+    titleArgs: opts.titleArgs,
     returnFocusId: opts.returnFocusId,
     onCommit: opts.onCommit,
     kbdOpen: false
   };
-  document.getElementById('nmTitle').textContent = opts.title;
-  document.getElementById('nmRange').textContent =
-    `Диапазон: ${opts.min} … ${opts.max} ${opts.unit || ''} (шаг ${opts.step}) · ◀ / ▶ меняют шаг`;
+  updateNumModalLabels();
   document.getElementById('nmShowKbdBtn').style.display = 'inline-block';
   const inp = document.getElementById('nmTextInput');
   inp.style.display = 'none';
@@ -820,10 +909,20 @@ function openNumModal(opts) {
   }, 30);
 }
 
+function modalUnit(unit) {
+  return unit === 'seconds' ? t('seconds_unit') : unit;
+}
+
+function updateNumModalLabels() {
+  const { title, titleArgs, min, max, step, unit } = numModalCtx;
+  setText('nmTitle', t(title, titleArgs));
+  setText('nmRange', t('number_range', [number(min), number(max), modalUnit(unit), number(step)]));
+  setText('nmCenterVal', `${number(numModalCtx.value)} ${modalUnit(unit)}`);
+}
+
 function updateNumModalDisplay() {
   if (!numModalCtx) return;
-  const u = numModalCtx.unit ? (' ' + numModalCtx.unit) : '';
-  document.getElementById('nmCenterVal').textContent = numModalCtx.value + u;
+  setText('nmCenterVal', `${number(numModalCtx.value)} ${modalUnit(numModalCtx.unit)}`);
   document.getElementById('nmTextInput').value = String(numModalCtx.value);
 }
 
@@ -876,7 +975,18 @@ function openSelectModal(key) {
   document.getElementById('numModal').style.display = 'none';
   document.getElementById('lanConfirmModal').style.display = 'none';
   selModalCtx = { key, returnFocusId: def.btnId };
-  document.getElementById('smTitle').textContent = def.title;
+  const selectedBtnId = renderSelectOptions(key);
+  document.getElementById('selModal').style.display = 'flex';
+  setAndroidModalOpen(true);
+  setTimeout(() => {
+    const btn = document.getElementById(selectedBtnId);
+    if (btn) btn.focus();
+  }, 30);
+}
+
+function renderSelectOptions(key) {
+  const def = SELECT_DEFS[key];
+  setText('smTitle', t(def.title));
 
   const cur = String(selectValues[key]);
   const listEl = document.getElementById('smList');
@@ -887,25 +997,45 @@ function openSelectModal(key) {
     return `<button type="button" id="smOpt_${idx}"
               class="opt-item ${isSel ? 'opt-item-selected' : ''}"
               onclick="chooseSelectOption('${key}', '${opt.value}')">
-              <span>${esc(opt.label)}</span>
+              <span>${esc(selectLabel(key, opt))}</span>
               <span>${isSel ? '✓' : ''}</span>
             </button>`;
   }).join('');
 
-  document.getElementById('selModal').style.display = 'flex';
-  setAndroidModalOpen(true);
-  setTimeout(() => {
-    const btn = document.getElementById(selectedBtnId);
-    if (btn) btn.focus();
-  }, 30);
+  return selectedBtnId;
 }
 
 function chooseSelectOption(key, val) {
-  selectValues[key] = val;
-  syncSelectButtons();
   const focusId = SELECT_DEFS[key] ? SELECT_DEFS[key].btnId : null;
   closeAnyModal(focusId);
+  if (key === 'language') {
+    saveLanguage(val);
+    return;
+  }
+  selectValues[key] = val;
+  syncSelectButtons();
   saveAllConfig();
+}
+
+async function saveLanguage(language) {
+  if (languageSaving || language === selectValues.language) return;
+  languageSaving = true;
+  try {
+    const response = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language }),
+    });
+    if (!response.ok || (await response.json()).config?.language !== language) {
+      throw new Error(`Language save failed: HTTP ${response.status}`);
+    }
+    await pollStatus();
+  } catch (error) {
+    console.error(error);
+    showToast(t('save_error'));
+  } finally {
+    languageSaving = false;
+  }
 }
 
 function closeAnyModal(overrideFocusId) {
@@ -963,7 +1093,8 @@ function editCp(idx, field) {
   const prevLvl = checkpoints[idx].level;
   const btnId = (isLux ? 'cpLux_' : 'cpLvl_') + idx;
   openNumModal({
-    title: isLux ? `Чекпоинт #${idx + 1}: от освещённости (lx)` : `Чекпоинт #${idx + 1}: яркость (1–10)`,
+    title: isLux ? 'edit_checkpoint_lux' : 'edit_checkpoint_brightness',
+    titleArgs: [idx + 1],
     value: isLux ? prevLux : prevLvl,
     min: isLux ? 0 : 1,
     max: isLux ? 5000 : 10,
@@ -1000,6 +1131,17 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     closeAnyModal();
+    return;
+  }
+
+  if (selModalCtx && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const buttons = [...document.querySelectorAll('#smList button, #selModal .modal-actions button')];
+    const index = buttons.indexOf(document.activeElement);
+    if (index >= 0) {
+      e.preventDefault();
+      const next = index + (e.key === 'ArrowDown' ? 1 : -1);
+      buttons[Math.max(0, Math.min(buttons.length - 1, next))].focus();
+    }
     return;
   }
 
@@ -1145,11 +1287,14 @@ async function saveAllConfig() {
     });
     const j = await r.json();
     if (j.ok) {
-      showToast('Сохранено ✓');
+      showToast(t('settings_saved'));
       pollStatus();
+    } else {
+      throw new Error(`Settings save failed: HTTP ${r.status}`);
     }
   } catch (e) {
-    showToast('Ошибка сохранения');
+    console.error(e);
+    showToast(t('save_error'));
   }
 }
 
@@ -1165,34 +1310,46 @@ async function startCalibration() {
     return;
   }
   try {
-    await fetch('/api/calibrate', { method: 'POST', body: '{}' });
+    const r = await fetch('/api/calibrate', { method: 'POST', body: '{}' });
+    if (!r.ok || !(await r.json()).ok) throw new Error(`Calibration start failed: HTTP ${r.status}`);
     editorLoaded = false;
     pollStatus();
-  } catch (e) {}
+  } catch (e) {
+    console.error(e);
+    showToast(t('calibration_error'));
+  }
 }
 
 async function cancelCalibration() {
   try {
-    await fetch('/api/calibrate-cancel', { method: 'POST', body: '{}' });
+    const r = await fetch('/api/calibrate-cancel', { method: 'POST', body: '{}' });
+    if (!r.ok || !(await r.json()).ok) throw new Error(`Calibration cancellation failed: HTTP ${r.status}`);
     pollStatus();
-  } catch (e) {}
+  } catch (e) {
+    console.error(e);
+    showToast(t('calibration_error'));
+  }
 }
 
 async function setSim(mode) {
   try {
-    await fetch('/api/simulate', {
+    const r = await fetch('/api/simulate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode })
     });
+    if (!r.ok || !(await r.json()).ok) throw new Error(`Source simulation failed: HTTP ${r.status}`);
     pollStatus();
-  } catch (e) {}
+  } catch (e) {
+    console.error(e);
+    showToast(t('simulation_error'));
+  }
 }
 
 function llName(v) {
-  if (v === 1) return 'Низкая задержка (Low Latency)';
-  if (v === 2) return 'Сверхнизкая (Ultra-low)';
-  if (v === 0) return 'Выкл.';
+  if (v === 1) return t('latency_low_full');
+  if (v === 2) return t('latency_ultra_full');
+  if (v === 0) return t('latency_off');
   return '—';
 }
 
@@ -1204,11 +1361,90 @@ function hexBrightness(hex) {
   return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
+const picturePresetsById = {
+  0: 'dynamic', 22: 'dynamic', 3: 'vivid', 16: 'vivid', 7: 'standard', 17: 'standard',
+  9: 'movie', 19: 'movie', 11: 'soft', 18: 'soft', 2: 'office', 21: 'office',
+  10: 'game', 20: 'game', 4: 'outdoor', 23: 'outdoor',
+};
+function pictureName(id, preset = picturePresetsById[id]) {
+  return preset
+    ? t('picture_mode_range', [t(`picture_mode_${preset}`), id >= 16 && id <= 23 ? 'HDR10' : 'SDR'])
+    : id >= 0 ? t('picture_mode_id', [id]) : '—';
+}
+
+function lux(n) {
+  return `${n == null ? '—' : decimal(n)} lx`;
+}
+
+function psOffset(n) {
+  return n ? ` ${n > 0 ? '+' : '−'}${number(Math.abs(n))} PS` : '';
+}
+
+function eventMessage({k, a}) {
+  switch (k) {
+    case 'log_picture_mode': case 'log_ps_picture_mode': case 'log_ps_picture_permission':
+      a = [pictureName(a[0])]; break;
+    case 'log_ps_entered': case 'log_gtv_restored':
+      a = [pictureName(a[0]), llName(a[1])]; break;
+    case 'log_latency_mode': case 'log_ps_latency': case 'log_ps_latency_error':
+      a = [llName(a[0])]; break;
+    case 'log_calibration_finished':
+      a = a.map(lux); break;
+    case 'log_curve_recalculated':
+      a = [lux(a[0]), a[1]]; break;
+    case 'log_brightness_changed':
+      a = [...a.slice(0, 3), psOffset(a[3]), lux(a[4])]; break;
+    case 'log_brightness_ramp':
+      a = [...a.slice(0, 3), lux(a[3])]; break;
+  }
+  return t(k, a);
+}
+
 async function pollStatus() {
+  const request = ++statusRequest;
   try {
     const r = await fetch('/api/status');
+    if (!r.ok) throw new Error(`Status request failed: HTTP ${r.status}`);
     const s = await r.json();
+    const requestedLanguage = s.config?.language;
+    const preference = Object.hasOwn(NATIVE_LANGUAGE_NAMES, requestedLanguage) ? requestedLanguage : 'auto';
+    const candidate = preference === 'auto' ? s.systemLanguage : preference;
+    const tag = Object.hasOwn(NATIVE_LANGUAGE_NAMES, candidate) ? candidate : 'en';
+    english = await loadCatalog('en');
+    let activeCatalog = english;
+    let renderedTag = tag;
+    let catalogError = false;
+    try {
+      activeCatalog = await loadCatalog(tag);
+    } catch (error) {
+      console.error(error);
+      renderedTag = 'en';
+      catalogError = true;
+    }
+    if (request !== statusRequest) return;
+    const changedPreference = selectValues.language !== preference;
+    selectValues.language = preference;
+    applyLanguage(renderedTag, activeCatalog);
+    if (changedPreference) syncSelectButtons();
+    reportLocaleError(catalogError ? t('catalog_error') : '');
+    renderStatus(s);
+  } catch (error) {
+    if (request !== statusRequest) return;
+    console.error(error);
+    if (!activeLanguage) {
+      try {
+        english = await loadCatalog('en');
+        if (request !== statusRequest) return;
+        applyLanguage('en', english);
+      } catch (catalogError) {
+        console.error(catalogError);
+      }
+    }
+    if (request === statusRequest) reportLocaleError(english.status_error ? t('status_error') : 'Could not load the dashboard.');
+  }
+}
 
+function renderStatus(s) {
     if (s.ip) {
       latestIp = s.ip;
       syncLanButton();
@@ -1233,18 +1469,20 @@ async function pollStatus() {
     const btnCalib = document.getElementById('btnCalib');
     const ov = document.getElementById('calibOverlay');
     if (s.calibrating) {
-      btnCalib.textContent = '✕ Отмена · ' + (s.calibrationStep || 'Калибровка…');
+      const step = t(s.calibrationStage >= 1 && s.calibrationStage <= 5
+        ? `calibration_stage_${s.calibrationStage}` : 'calibration_in_progress');
+      btnCalib.textContent = t('calibration_cancel', [step]);
       if (window.TvBridge) {
         const bgHex = s.calibrationColor || '#101010';
         ov.style.display = 'block';
         ov.style.background = bgHex;
         const cap = document.getElementById('calibOverlayCaption');
         cap.style.color = hexBrightness(bgHex) > 140 ? '#0f172a' : '#e2e8f0';
-        cap.textContent = (s.calibrationStep || 'Калибровка…') + '  ·  [Назад — отмена]';
+        cap.textContent = t('calibration_caption', [step]);
         setAndroidModalOpen(true);
       }
     } else {
-      btnCalib.textContent = 'Калибровать (14с)';
+      btnCalib.textContent = t('calibrate');
       if (ov.style.display !== 'none') {
         ov.style.display = 'none';
         if (!numModalCtx && !selModalCtx && !lanConfirmOpen) {
@@ -1255,8 +1493,7 @@ async function pollStatus() {
 
     const prevMatched = latestEffLux;
     latestEffLux = s.effectiveLux;
-    document.getElementById('qcCurLux').textContent =
-      'Сейчас: ' + (s.effectiveLux != null ? (s.effectiveLux.toFixed(1) + ' lx') : '— lx');
+    setText('qcCurLux', t('current_lux', [lux(s.effectiveLux)]));
 
     if (prevMatched !== latestEffLux && editorLoaded) {
       const rows = document.querySelectorAll('#cpBody tr');
@@ -1272,37 +1509,31 @@ async function pollStatus() {
       });
     }
 
-    document.getElementById('mEffLux').textContent =
-      s.effectiveLux != null ? (s.effectiveLux.toFixed(1) + ' lx') : '— lx';
-    document.getElementById('mRawLux').textContent =
-      'Сырой датчик: ' + (s.rawLux != null ? s.rawLux.toFixed(1) : '—') +
-      ' lx · Засветка: −' + (s.reflectedLux != null ? s.reflectedLux.toFixed(1) : '0.0') + ' lx';
+    setText('mEffLux', lux(s.effectiveLux));
+    setText('mRawLux', t('raw_lux', [lux(s.rawLux), lux(s.reflectedLux ?? 0)]));
 
     const curBrt = s.currentBrightness != null ? s.currentBrightness : '—';
     document.getElementById('mBrt').textContent =
       curBrt + ' / 10' + (s.ramping ? ' ⟳' : '');
-    const offStr = s.psOffsetApplied ? ((s.psOffsetApplied > 0 ? ' +' : ' ') + s.psOffsetApplied + ' PS') : '';
-    const rampNote = s.ramping ? (' · плавно → ' + s.targetBrightness + '/10') : '';
-    document.getElementById('mBrtSub').textContent =
-      'Расчёт: ' + (s.baseBrightness || '—') + offStr + ' → ' + (s.targetBrightness || '—') +
-      '/10' + rampNote + (s.laserRgb ? (' · ' + s.laserRgb) : '');
+    const rampNote = s.ramping ? ` · ${t('ramp_note', [s.targetBrightness])}` : '';
+    setText('mBrtSub', t('brightness_calc', [s.baseBrightness, psOffset(s.psOffsetApplied), s.targetBrightness]) +
+      rampNote + (s.laserRgb ? ` · ${s.laserRgb}` : ''));
 
     const isPs = s.source === 'ps5';
-    const simNote = s.simulateSource && s.simulateSource !== 'auto' ? ' [ТЕСТ]' : '';
-    document.getElementById('mSource').innerHTML = isPs
-      ? `<span class="badge badge-ps">PlayStation / HDMI${simNote}</span>`
-      : `<span class="badge badge-gtv">Google TV${simNote}</span>`;
+    const badge = document.querySelector('#mSource .badge');
+    badge.className = `badge ${isPs ? 'badge-ps' : 'badge-gtv'}`;
+    const source = t(isPs ? 'source_ps' : 'source_gtv');
+    badge.textContent = s.simulateSource && s.simulateSource !== 'auto' ? t('source_test', [source]) : source;
     document.getElementById('mSourceSub').textContent =
       (s.foregroundPackage || '—') + (s.hdmiSignal ? (' · ' + s.hdmiSignal) : '');
 
-    document.getElementById('mPic').textContent = s.pictureModeLabelRu || '—';
-    document.getElementById('mLatency').textContent = 'Задержка: ' + llName(s.lowLatencyMode);
+    document.getElementById('mPic').textContent = pictureName(s.pictureMode, s.pictureModePreset);
+    setText('mLatency', t('latency_value', [llName(s.lowLatencyMode)]));
 
     if (s.rollback) {
-      document.getElementById('rbInfo').textContent =
-        'Режим Google TV: ' + (s.rollback.gtvSdrLabelRu || '—') +
-        ' · Задержка: ' + llName(s.rollback.gtvLowLatency) +
-        (s.rollback.active ? ' · [Сейчас активен профиль PS]' : '');
+      const { gtvSdrPictureMode, gtvSdrPicturePreset, gtvLowLatency, active } = s.rollback;
+      setText('rbInfo', t('rollback_value', [pictureName(gtvSdrPictureMode, gtvSdrPicturePreset), llName(gtvLowLatency)]) +
+        (active ? ` · ${t('ps_active')}` : ''));
     }
 
     ['auto', 'ps5', 'gtv'].forEach(m => {
@@ -1323,7 +1554,7 @@ async function pollStatus() {
       const alertBox = document.getElementById('permAlert');
       if (missing.length > 0) {
         alertBox.style.display = 'block';
-        alertBox.innerHTML = '<b>Требуются разовые разрешения ADB:</b><br><code>' +
+        alertBox.innerHTML = `<b>${esc(t('permissions_required'))}</b><br><code>` +
           missing.map(esc).join('<br>') + '</code>';
       } else {
         alertBox.style.display = 'none';
@@ -1332,9 +1563,8 @@ async function pollStatus() {
 
     if (Array.isArray(s.logs)) {
       document.getElementById('logBox').innerHTML =
-        s.logs.map(l => `<div>${esc(l)}</div>`).join('') || 'Журнал пуст';
+        s.logs.map(l => `<div>${esc(`${l.t} · ${eventMessage(l)}`)}</div>`).join('') || esc(t('log_empty'));
     }
-  } catch (e) {}
 }
 
 async function statusLoop() {

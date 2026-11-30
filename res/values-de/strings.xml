@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JMGO N3 Control</string>
+    <string name="quick_panel_label">JMGO-Schnelleinstellungen</string>
+    <string name="calibration_caption">%1$s · [Zurück zum Abbrechen]</string>
+    <string name="calibration_in_progress">Kalibrierung läuft…</string>
+    <string name="calibration_stage_1">Schritt 1/5: Dunkles Bild (1/10)…</string>
+    <string name="calibration_stage_2" formatted="false">Schritt 2/5: 50 % Grau (10/10)…</string>
+    <string name="calibration_stage_3">Schritt 3/5: Warme Farbe (10/10)…</string>
+    <string name="calibration_stage_4">Schritt 4/5: Kalte Farbe (10/10)…</string>
+    <string name="calibration_stage_5" formatted="false">Schritt 5/5: 100 % Weiß (10/10)…</string>
+    <string name="picture_mode_game">Spiel</string>
+    <string name="picture_mode_outdoor">Draußen</string>
+    <string name="picture_mode_id">ID %1$d</string>
+    <string name="picture_mode_dynamic">Dynamisch</string>
+    <string name="picture_mode_vivid">Lebhaft</string>
+    <string name="picture_mode_standard">Standard</string>
+    <string name="picture_mode_movie">Kino</string>
+    <string name="picture_mode_soft">Weich</string>
+    <string name="picture_mode_office">Büro</string>
+    <string name="laser_brightness">Laserhelligkeit</string>
+    <string name="auto_brightness">Automatische Helligkeit</string>
+    <string name="picture_mode">Bildmodus</string>
+    <string name="low_latency">Niedrige Latenz</string>
+    <string name="open_dashboard">Alle Einstellungen öffnen</string>
+    <string name="latency_off">Aus</string>
+    <string name="latency_low">Niedrig</string>
+    <string name="latency_ultra">Sehr niedrig</string>
+    <string name="latency_hint_low">~14 ms · mit Trapezkorrektur</string>
+    <string name="latency_hint_ultra">Ohne Trapezkorrektur</string>
+    <string name="source_ps">PlayStation (HDMI)</string>
+    <string name="source_gtv">Google TV</string>
+    <string name="lux_value">%1$.1f lx</string>
+    <string name="panel_telemetry">Licht: %1$s · %2$s</string>
+    <string name="brightness_preview">Laserhelligkeit · Vorschau</string>
+    <string name="brightness_ps_offset">Laserhelligkeit (%1$+d PS)</string>
+    <string name="pin_saved">✓ In Kurve gespeichert</string>
+    <string name="pin_saved_detail">Automatische Punkte neu berechnet</string>
+    <string name="pin_brightness_lux">%1$d/10 bei %2$s fixieren</string>
+    <string name="pin_brightness">%1$d/10 für aktuelles Licht fixieren</string>
+    <string name="pin_recalculate_ps">Kurve neu berechnen (Basis %1$d/10 + PS)</string>
+    <string name="pin_recalculate">Kurve an Raumlicht anpassen</string>
+    <string name="notification_status">Automatische Helligkeit und PlayStation-HDMI-Profil aktiv</string>
+</resources>
